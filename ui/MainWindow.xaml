@@ -85,6 +85,11 @@
                                Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 </StackPanel>
                 <StackPanel Spacing="4">
+                    <ComboBox x:Name="CoreBox" Header="使うCPUコア" HorizontalAlignment="Stretch" SelectionChanged="SettingChanged" />
+                    <TextBlock Text="自動では、音声アプリの音の処理が使うコアを約1分ごとに調べて避けます。" TextWrapping="Wrap"
+                               Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+                <StackPanel Spacing="4">
                     <ComboBox x:Name="IdleBox" Header="PCを使っていないとき画面を消す" HorizontalAlignment="Stretch" SelectionChanged="SettingChanged" />
                     <TextBlock Text="キーボード、マウス、ゲームパッドに触れると戻ります。" TextWrapping="Wrap"
                                Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />

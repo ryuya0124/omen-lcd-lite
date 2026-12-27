@@ -87,6 +87,7 @@ function Find-Element([string]$id) {
     $auto::FromHandle($ui.MainWindowHandle).FindFirst('Descendants', [Windows.Automation.PropertyCondition]::new($auto::AutomationIdProperty, $id))
 }
 Check 'colors of the template offered' (Wait-Until { Find-Element 'VariantBox' })
+Check 'choice of cores offered' ([bool](Find-Element 'CoreBox'))
 Check 'general colors hidden' (-not (Find-Element 'ColorBox'))
 Start-Sleep 8 # previews
 $screen = [Windows.Forms.Screen]::PrimaryScreen.Bounds

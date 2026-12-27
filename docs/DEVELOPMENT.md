@@ -30,7 +30,7 @@ dotnet build ui\OmenLcdLite.Settings.csproj -c Release -p:UseSharedCompilation=f
 | `once` | 1枚だけ送る |
 | `check` | 対応するLCDがあれば終了コード0、なければ8 |
 | `detect` | LCD、HPヘルパー、センサーの検出結果。LCDには送らない |
-| `templates` / `colors` | テンプレート / 配色の一覧（JSON） |
+| `templates` / `colors` / `cores` | テンプレート / 配色 / CPUコアの一覧（JSON） |
 | `render --demo --out <ファイルまたはフォルダー>` | 画像を作るだけ |
 | `reload` / `stop` | 設定の読み直し / 停止 |
 
@@ -71,7 +71,8 @@ dotnet build ui\OmenLcdLite.Settings.csproj -c Release -p:UseSharedCompilation=f
 | `cpu-temp-key` | `cpuTemperature` | そのJSONの最上位のキー |
 | `afterburner` | `true` | 取れない値だけ、起動中のMSI Afterburnerから補う |
 | `gpu` | `auto` | Afterburnerから補うときのGPU名 |
-| `cpus` | `auto` | 使うCPU。`auto` は最後の物理コア |
+| `cpus` | `auto` | 使うCPU。`auto` は、音の処理が優先するコアを除いた最後の物理コア。約1分ごとに見直す。`all`、または `0x3000` のようなマスク |
+| `audio-programs` | `AudioEngine.exe,LineInputLowLatency.exe,audiodg.exe` | `auto` が避ける音のプログラム（カンマ区切り）。読むだけで変更しない |
 | `packet-gap` | `auto` | USBパケットの間隔（0〜50ms） |
 | `audio-state` / `audio-limit` | なし / `1` | LineInputLowLatencyの `state.json` を見て、音の異常がこの数だけ増えたら停止 |
 | `max-time` | `0` | 自動終了までの時間 |

@@ -24,12 +24,12 @@ const (
 )
 
 type options struct {
-	config, onHelper, helpers, device, gpu, cpus, audio, status, trace, out             string
-	cpuTempURL, cpuTempKey                                                              string
-	template, colors, background, packetGap                                             string
-	interval, refresh, helperCheck, helperQuiet, maxTime, sensorInterval, idleOff, fade time.Duration
-	quality, loadStep, audioLimit, fps, brightness, variant                             int
-	afterburner, everyFrame, demo                                                       bool
+	config, onHelper, helpers, device, gpu, cpus, audioPrograms, audio, status, trace, out string
+	cpuTempURL, cpuTempKey                                                                 string
+	template, colors, background, packetGap                                                string
+	interval, refresh, helperCheck, helperQuiet, maxTime, sensorInterval, idleOff, fade    time.Duration
+	quality, loadStep, audioLimit, fps, brightness, variant                                int
+	afterburner, everyFrame, demo                                                          bool
 }
 
 // elevated reports administrator rights. The config file belongs to the user,
@@ -56,7 +56,8 @@ func parseOptions(mode string, args []string) (o options, err error) {
 	fs.BoolVar(&o.afterburner, "afterburner", true, "use MSI Afterburner, if running, for missing values")
 	fs.StringVar(&o.cpuTempURL, "cpu-temp-url", "", "JSON page of a monitoring program on this PC that knows the CPU temperature")
 	fs.StringVar(&o.cpuTempKey, "cpu-temp-key", "cpuTemperature", "top level key of the temperature in that JSON")
-	fs.StringVar(&o.cpus, "cpus", "auto", "auto (last core), all, or a mask such as 0xC000")
+	fs.StringVar(&o.cpus, "cpus", "auto", "auto (last core without audio), all, or a mask such as 0xC000")
+	fs.StringVar(&o.audioPrograms, "audio-programs", "AudioEngine.exe,LineInputLowLatency.exe,audiodg.exe", "comma separated programs whose cores auto avoids")
 	fs.StringVar(&o.packetGap, "packet-gap", "auto", "pause between USB reports: auto or 0-50ms")
 	fs.StringVar(&o.trace, "trace", "", "write the timing of every frame to this CSV when stopping")
 	fs.DurationVar(&o.interval, "interval", 10*time.Second, "time between two pictures (1s-10m), used without fps")

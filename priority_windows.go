@@ -76,22 +76,11 @@ func parseCPUs(s string) (uint64, error) {
 }
 
 // stayOutOfTheWay makes this process yield to games and audio.
-func stayOutOfTheWay(cpus string) uint64 {
+func stayOutOfTheWay() {
 	runtime.GOMAXPROCS(2)
 	debug.SetMemoryLimit(24 << 20)
 	p := uintptr(windows.CurrentProcess())
 	_ = windows.SetPriorityClass(windows.CurrentProcess(), windows.IDLE_PRIORITY_CLASS)
 	eco := struct{ version, control, state uint32 }{1, 1, 1} // EcoQoS
 	setProcessInfo.Call(p, 4, uintptr(unsafe.Pointer(&eco)), unsafe.Sizeof(eco))
-	mask, _ := parseCPUs(cpus)
-	if cpus == "auto" {
-		mask = quietCore(cpuCores())
-	}
-	var own, system uint64
-	getAffinity.Call(p, uintptr(unsafe.Pointer(&own)), uintptr(unsafe.Pointer(&system)))
-	if mask &= system; mask != 0 {
-		setAffinity.Call(p, uintptr(mask))
-	}
-	getAffinity.Call(p, uintptr(unsafe.Pointer(&own)), uintptr(unsafe.Pointer(&system)))
-	return own
 }

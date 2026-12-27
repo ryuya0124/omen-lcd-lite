@@ -342,6 +342,12 @@ func TestQuietCore(t *testing.T) {
 	if m := quietCore([]cpuCore{{0x3, 1}, {0x10, 0}, {0x20, 0}, {0xC00, 1}}); m != 0x20 {
 		t.Errorf("hybrid: %x", m)
 	}
+	cores := []cpuCore{{0x3, 0}, {0x3000, 0}, {0xC000, 0}}
+	for audio, want := range map[uint64]uint64{0: 0xC000, 1 << 14: 0x3000, 1<<14 | 1<<13: 0x3, 0xFFFF: 0xC000} {
+		if m := pickCore(cores, audio); m != want {
+			t.Errorf("audio on %x: %x, want %x", audio, m, want)
+		}
+	}
 	if quietCore(nil) != 0 {
 		t.Error("no cores")
 	}

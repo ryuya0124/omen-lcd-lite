@@ -89,6 +89,8 @@ func main() {
 		err = json.NewEncoder(out).Encode(templates)
 	case "colors":
 		err = json.NewEncoder(out).Encode(schemes)
+	case "cores":
+		err = json.NewEncoder(out).Encode(coreNames())
 	case "detect":
 		err = detect(o, out)
 	case "render":
@@ -96,7 +98,7 @@ func main() {
 	case "run", "once":
 		os.Exit(runLocked(mode, args, o))
 	default:
-		fmt.Fprintln(out, "commands: run (default), once, check, detect, templates, colors, render, reload, stop, version, setup, unsetup")
+		fmt.Fprintln(out, "commands: run (default), once, check, detect, templates, colors, cores, render, reload, stop, version, setup, unsetup")
 		os.Exit(exitUsage)
 	}
 	if err != nil {
@@ -184,7 +186,8 @@ func detect(o options, w io.Writer) error {
 		s := sample(o, extra)
 		fmt.Fprintf(w, "sensors (Afterburner %v): CPU %s %s, GPU %s %s\n", extra, orDash(label(s.cpuTemp, "C")), orDash(label(s.cpuLoad, "%")), orDash(label(s.gpuTemp, "C")), orDash(label(s.gpuLoad, "%")))
 	}
-	fmt.Fprintf(w, "CPU mask: 0x%X\n", stayOutOfTheWay(o.cpus))
+	stayOutOfTheWay()
+	fmt.Fprintf(w, "CPUs: audio prefers 0x%X, this program uses 0x%X\n", audioCPUs(strings.Split(o.audioPrograms, ",")), placeOnCore(o))
 	return err
 }
 
@@ -425,7 +428,8 @@ func (a *app) record(j *job) {
 }
 
 func (a *app) run() (string, error) {
-	mask := stayOutOfTheWay(a.o.cpus)
+	stayOutOfTheWay()
+	mask, nextCores := placeOnCore(a.o), time.Now().Add(coreCheck)
 	r, err := newRenderer(a.o)
 	if err != nil {
 		return "", err
@@ -494,6 +498,12 @@ func (a *app) run() (string, error) {
 		}
 
 		now := time.Now()
+		if !now.Before(nextCores) {
+			nextCores = now.Add(coreCheck)
+			if m := placeOnCore(a.o); m != mask {
+				mask, state = m, "" // the audio moved
+			}
+		}
 		if helper != nil && (busy || link.err == nil) && !now.Before(nextCheck) {
 			nextCheck = now.Add(a.o.helperCheck)
 			busy = helper.active(now)

@@ -83,6 +83,8 @@ public sealed partial class MainWindow : Window
             templates = await engine.ListAsync<TemplateItem>("templates");
             selected = templates.Find(t => t.Id == (config["template"]?.ToString() ?? "dual"));
             ColorBox.ItemsSource = (await engine.ListAsync<NamedItem>("colors")).ConvertAll(c => new Choice(c.Name, "colors", c.Id));
+            CoreBox.ItemsSource = (await engine.ListAsync<NamedItem>("cores")).ConvertAll(c => new Choice(c.Name, "cpus", c.Id))
+                .Prepend(new("自動（音のコアを避ける）", "cpus", "auto")).Append(new("制限しない", "cpus", "all")).ToList();
             background = config["background"]?.ToString() ?? "";
             Select(ColorBox, "colors", "ember");
             ShowVariants(int.TryParse(config["variant"]?.ToString(), out var variant) ? variant : 1);
@@ -92,6 +94,7 @@ public sealed partial class MainWindow : Window
             Select(FadeBox, "fade", "400ms");
             Select(StepBox, "load-step", "5");
             Select(IdleBox, "idle-off", "5m");
+            Select(CoreBox, "cpus", "auto");
             Select(HelperBox, "on-helper", "wait");
             foreach (var name in templates.Select(t => t.Category).Distinct().Prepend(AllCategories))
                 CategoryBar.Items.Add(new SelectorBarItem { Text = name });
@@ -195,7 +198,7 @@ public sealed partial class MainWindow : Window
             config["background"] = background;
             config["variant"] = 1;
             config["fps"] = 0; // unless the chosen rate says otherwise
-            foreach (var box in new[] { ColorBox, VariantBox, RateBox, FadeBox, StepBox, IdleBox, HelperBox })
+            foreach (var box in new[] { ColorBox, VariantBox, RateBox, FadeBox, StepBox, CoreBox, IdleBox, HelperBox })
             {
                 if (box.SelectedItem is Choice c) config[c.Key] = c.Value.DeepClone();
             }
