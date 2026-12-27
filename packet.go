@@ -36,5 +36,5 @@ func fillPacket(buf *[reportSize]byte, jpg []byte, i int) {
 // program sets the brightness to 0 when the PC sleeps, and pictures alone do
 // not bring it back.
 func fillBrightness(b *[reportSize]byte, percent int) {
-	*b = [reportSize]byte{0: 0x02, 1: 0x0F, 5: 1, 8: 1, 10: 8, 11: 4, 12: byte(percent), 18: 25}
+	*b = [reportSize]byte{0: 0x02, 1: 0x6C, 5: 1, 8: 1, 10: 8, 11: 4, 12: byte(percent), 18: 25}
 }
