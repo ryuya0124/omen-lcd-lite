@@ -24,7 +24,7 @@ const (
 type options struct {
 	config, onHelper, helpers, device, gpu, cpus, audio, status, trace, out string
 	cpuTempURL, cpuTempKey                                                  string
-	template, background, packetGap                                         string
+	template, colors, background, packetGap                                 string
 	interval, refresh, helperCheck, helperQuiet, maxTime, sensorInterval    time.Duration
 	quality, loadStep, audioLimit, fps                                      int
 	afterburner, everyFrame, demo                                           bool
@@ -62,6 +62,7 @@ func parseOptions(mode string, args []string) (o options, err error) {
 	fs.IntVar(&o.loadStep, "load-step", 5, "round usage to this many percent")
 	fs.IntVar(&o.quality, "quality", 80, "JPEG quality (30-100)")
 	fs.StringVar(&o.template, "template", "dual", "display template, see the templates command")
+	fs.StringVar(&o.colors, "colors", schemes[0].ID, "accent colors, see the colors command")
 	fs.StringVar(&o.background, "background", "", "PNG or JPEG for the image template")
 	fs.IntVar(&o.fps, "fps", 0, "pictures per second (5-60), 0 uses interval")
 	fs.DurationVar(&o.sensorInterval, "sensor-interval", time.Second, "how often to read the sensors at most (500ms-1m)")
@@ -150,6 +151,8 @@ func (o options) validate() error {
 		return errors.New("sensor-interval must be 500ms-1m")
 	case findTemplate(o.template) == nil:
 		return fmt.Errorf("unknown template %q", o.template)
+	case findScheme(o.colors) == nil:
+		return fmt.Errorf("unknown colors %q", o.colors)
 	case o.refresh < 0 || o.maxTime < 0:
 		return errors.New("times must not be negative")
 	case o.quality < 30 || o.quality > 100 || o.loadStep < 1 || o.loadStep > 25 || o.audioLimit < 1:

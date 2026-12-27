@@ -49,6 +49,9 @@ func main() {
 	if err != nil {
 		if !errors.Is(err, flag.ErrHelp) {
 			fmt.Fprintln(out, err)
+			if mode == "run" && o.status != "" { // otherwise nobody sees why it did not start
+				writeStatus(o.status, "STOP "+err.Error())
+			}
 		}
 		os.Exit(exitUsage)
 	}
@@ -59,6 +62,8 @@ func main() {
 		err = signal(reloadName)
 	case "templates":
 		err = json.NewEncoder(out).Encode(templates)
+	case "colors":
+		err = json.NewEncoder(out).Encode(schemes)
 	case "detect":
 		err = detect(o, out)
 	case "render":
@@ -66,7 +71,7 @@ func main() {
 	case "run", "once":
 		os.Exit(runLocked(mode, args, o))
 	default:
-		fmt.Fprintln(out, "commands: run (default), once, detect, templates, render, reload, stop")
+		fmt.Fprintln(out, "commands: run (default), once, detect, templates, colors, render, reload, stop")
 		os.Exit(exitUsage)
 	}
 	if err != nil {
@@ -192,6 +197,9 @@ func renderPreview(o options) error {
 			return err
 		}
 		b, err := r.frame(s, now, history, true)
+		if r.warning != "" {
+			err = errors.New(r.warning)
+		}
 		if err != nil {
 			return err
 		}
@@ -206,6 +214,11 @@ func renderPreview(o options) error {
 	return nil
 }
 
+func writeStatus(file, s string) {
+	_ = os.MkdirAll(filepath.Dir(file), 0o755)
+	_ = os.WriteFile(file, []byte(time.Now().Format("2006-01-02T15:04:05 ")+s+"\r\n"), 0o644)
+}
+
 func runLocked(mode string, args []string, o options) int {
 	sa, err := userAccess()
 	if err != nil {
@@ -216,10 +229,7 @@ func runLocked(mode string, args []string, o options) int {
 		return exitRunning
 	}
 	defer windows.CloseHandle(mutex)
-	_ = os.MkdirAll(filepath.Dir(o.status), 0o755)
-	status := func(s string) {
-		_ = os.WriteFile(o.status, []byte(time.Now().Format("2006-01-02T15:04:05 ")+s+"\r\n"), 0o644)
-	}
+	status := func(s string) { writeStatus(o.status, s) }
 	a := &app{o: o, once: mode == "once", status: status, begin: time.Now()}
 	if a.stop, err = newSignal(stopName); err == nil {
 		a.reload, err = newSignal(reloadName)
@@ -255,15 +265,37 @@ func runLocked(mode string, args []string, o options) int {
 const reasonReload = "reload"
 
 type stats struct {
-	samples, frames, unchanged, late, packets, jpegBytes, yields int
-	sensor, render, send, maxSensor, maxRender, maxSend          time.Duration
+	samples, frames, unchanged, late, packets, jpegBytes, yields, pauses int
+	sensor, render, send, maxSensor, maxRender, maxSend                  time.Duration
 }
 
 func (s stats) String() string {
 	us := func(d time.Duration) time.Duration { return d.Round(10 * time.Microsecond) }
 	n := time.Duration(max(s.frames, 1))
-	return fmt.Sprintf("samples=%d frames=%d unchanged=%d skipped=%d packets=%d jpegBytes=%d yields=%d avgRender=%s avgSend=%s maxSensor=%s maxRender=%s maxSend=%s",
-		s.samples, s.frames, s.unchanged, s.late, s.packets, s.jpegBytes, s.yields, us(s.render/n), us(s.send/n), us(s.maxSensor), us(s.maxRender), us(s.maxSend))
+	return fmt.Sprintf("samples=%d frames=%d unchanged=%d skipped=%d packets=%d jpegBytes=%d yields=%d pauses=%d avgRender=%s avgSend=%s maxSensor=%s maxRender=%s maxSend=%s",
+		s.samples, s.frames, s.unchanged, s.late, s.packets, s.jpegBytes, s.yields, s.pauses, us(s.render/n), us(s.send/n), us(s.maxSensor), us(s.maxRender), us(s.maxSend))
+}
+
+// offline spaces out attempts to reach an LCD that is gone, for example after
+// the PC slept. The zero value means that the LCD works.
+type offline struct {
+	err   error
+	until time.Time
+	tries int
+}
+
+const (
+	offlineFirst = 15 * time.Second
+	offlineMost  = 5 * time.Minute
+	offlineTries = 15 // about an hour
+)
+
+// start returns false when it is time to give up.
+func (l *offline) start(now time.Time, err error) bool {
+	l.err = err
+	l.until = now.Add(min(offlineFirst<<min(l.tries, 8), offlineMost))
+	l.tries++
+	return l.tries <= offlineTries
 }
 
 type app struct {
@@ -305,6 +337,7 @@ func (a *app) run() (string, error) {
 	if err != nil {
 		return "", err
 	}
+	a.note += r.warning
 	pipe := newPipeline(a.o, r)
 	defer pipe.stop()
 	audio := newAudioGuard(a.o.audio, a.o.audioLimit)
@@ -325,6 +358,8 @@ func (a *app) run() (string, error) {
 	var lastStart time.Time
 	busy, wasBusy := false, false
 	state, fails := "", 0
+	var link offline
+	var stuck time.Time
 	timer := time.NewTimer(0)
 	for {
 		select {
@@ -336,7 +371,7 @@ func (a *app) run() (string, error) {
 			flying--
 			a.record(j)
 			if j.err == nil {
-				fails = 0
+				fails, link = 0, offline{}
 				if !j.unchanged {
 					shownAt = j.start
 				}
@@ -345,7 +380,11 @@ func (a *app) run() (string, error) {
 				}
 			} else {
 				shownAt = time.Time{}
-				if fails++; a.once || errors.Is(j.err, errNoLCD) || fails >= maxConsecutiveErrors {
+				fails++
+				if a.once {
+					return "", stopError{exitDevice, j.err.Error()}
+				}
+				if (errors.Is(j.err, errNoLCD) || fails >= maxConsecutiveErrors) && !link.start(time.Now(), j.err) {
 					return "", stopError{exitDevice, j.err.Error()}
 				}
 			}
@@ -356,11 +395,16 @@ func (a *app) run() (string, error) {
 		if helper != nil && !now.Before(nextCheck) {
 			nextCheck = now.Add(a.o.helperCheck)
 			busy = helper.active(now)
-			if busy && a.o.onHelper == onHelperSuspend {
-				helper.pause()
+			if busy && a.o.onHelper == onHelperSuspend && helper.pause() {
+				busy, shownAt = false, time.Time{}
+				a.stats.pauses++
+				nextSample = now.Add(300 * time.Millisecond)
 			}
 			if busy && a.o.onHelper == onHelperExit && now.Sub(started) > a.o.helperQuiet {
 				return "", stopError{exitHelper, "HP helper is active"}
+			}
+			if busy && a.o.onHelper == onHelperSuspend {
+				nextCheck = now.Add(500 * time.Millisecond) // catch it soon
 			}
 			if !busy && wasBusy {
 				nextSample, wasBusy = now, false
@@ -376,13 +420,27 @@ func (a *app) run() (string, error) {
 			pipe.yield()
 			shownAt, wasBusy = time.Time{}, true
 		}
-		if s := map[bool]string{true: "WAIT HP helper is active", false: "RUN"}[busy]; s != state {
+		s := "RUN"
+		if busy {
+			s = "WAIT HP helper is active"
+		} else if link.err != nil {
+			s = "OFFLINE " + link.err.Error() + ";"
+		}
+		if s != state {
 			state = s
 			a.status(fmt.Sprintf("%s pid=%d cpus=0x%X template=%s period=%s%s", s, os.Getpid(), mask, a.o.template, period, a.note))
 			a.note = ""
 		}
-		if flying > 0 && now.Sub(lastStart) > 15*time.Second {
+		// Seen twice, because the clock also jumps when the PC wakes up.
+		if flying == 0 || now.Sub(lastStart) < 15*time.Second {
+			stuck = time.Time{}
+		} else if stuck.IsZero() {
+			stuck = now
+		} else if now.Sub(stuck) > 10*time.Second {
 			return "", stopError{exitDevice, "a worker is stuck"}
+		}
+		if nextSample.Before(link.until) {
+			nextSample = link.until
 		}
 		if !busy && !now.Before(nextSample) {
 			if flying < maxInFlight {

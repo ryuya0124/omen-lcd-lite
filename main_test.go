@@ -226,12 +226,54 @@ func TestPauseHelper(t *testing.T) {
 		time.Sleep(1300 * time.Millisecond)
 		return a != 0 && a == processCycles(pid)
 	}
-	w := &helperWatch{running: map[uint32]bool{pid: true}}
+	w := &helperWatch{running: map[uint32]bool{pid: true}, cycles: map[uint32]uint64{pid: 0}}
 	if w.pause(); !idle() {
 		t.Error("helper still runs after pause")
 	}
 	w.pause() // must not suspend twice
 	if w.resume(); idle() {
 		t.Error("helper did not continue after resume")
+	}
+}
+
+func TestSuspensionEndsWithHandle(t *testing.T) {
+	if ntCreateStateChange.Find() != nil {
+		t.Skip("needs Windows 11")
+	}
+	c := exec.Command("ping", "-n", "30", "127.0.0.1")
+	if err := c.Start(); err != nil {
+		t.Skip(err)
+	}
+	defer func() { _ = c.Process.Kill(); _ = c.Wait() }()
+	s, err := suspend(uint32(c.Process.Pid))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.end()
+	if s.change == 0 {
+		t.Error("the fallback was used, a crash would leave the helper suspended")
+	}
+}
+
+func TestOffline(t *testing.T) {
+	var l offline
+	now := time.Now()
+	for i := range offlineTries {
+		if !l.start(now, errNoLCD) {
+			t.Fatalf("gave up after %d tries", i)
+		}
+		if d := l.until.Sub(now); d < offlineFirst || d > offlineMost {
+			t.Errorf("try %d waits %v", i, d)
+		}
+	}
+	if l.start(now, errNoLCD) {
+		t.Error("must give up")
+	}
+}
+
+func TestMissingBackgroundIsNotFatal(t *testing.T) {
+	r := testRenderer(t, "--template", "image", "--background", `C:\does\not\exist.png`)
+	if r.warning == "" {
+		t.Error("no warning")
 	}
 }

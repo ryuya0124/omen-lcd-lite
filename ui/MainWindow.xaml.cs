@@ -7,6 +7,7 @@ using Windows.Storage.Pickers;
 
 namespace OmenLcdLite.Settings;
 
+/// <summary>Every change is saved and shown on the LCD right away.</summary>
 public sealed partial class MainWindow : Window
 {
     private sealed record Choice(string Label, string Key, JsonNode Value)
@@ -15,49 +16,77 @@ public sealed partial class MainWindow : Window
     }
 
     private readonly Engine engine = new();
-    private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(2) };
-    private JsonObject config = Engine.LoadConfig();
+    private readonly DispatcherTimer stateTimer = new() { Interval = TimeSpan.FromSeconds(2) };
+    private readonly DispatcherTimer saveTimer = new() { Interval = TimeSpan.FromMilliseconds(300) };
+    private JsonObject config = [];
     private string background = "";
+    private string previewed = "";
+    private bool loading = true;
+    private string? error;
 
     public MainWindow()
     {
         InitializeComponent();
         var scale = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0;
-        AppWindow.Resize(new SizeInt32((int)(1120 * scale), (int)(760 * scale)));
+        AppWindow.Resize(new SizeInt32((int)(1140 * scale), (int)(800 * scale)));
+        AppWindow.TitleBar.PreferredTheme = Microsoft.UI.Windowing.TitleBarTheme.UseDefaultAppMode;
 
         RateBox.ItemsSource = new List<Choice>
         {
-            new("10秒ごと（最軽量）", "interval", "10s"), new("5秒ごと", "interval", "5s"), new("1秒ごと", "interval", "1s"),
-            new("5回/秒", "fps", 5), new("10回/秒", "fps", 10), new("15回/秒", "fps", 15), new("24回/秒", "fps", 24),
-            new("30回/秒", "fps", 30), new("45回/秒", "fps", 45), new("60回/秒", "fps", 60),
+            new("10秒ごと（最も軽い）", "interval", "10s"), new("5秒ごと", "interval", "5s"), new("1秒ごと", "interval", "1s"),
+            new("毎秒5回", "fps", 5), new("毎秒10回", "fps", 10), new("毎秒15回", "fps", 15), new("毎秒24回", "fps", 24),
+            new("毎秒30回", "fps", 30), new("毎秒45回", "fps", 45), new("毎秒60回", "fps", 60),
         };
         StepBox.ItemsSource = new List<Choice>
         {
-            new("1%", "load-step", 1), new("2%", "load-step", 2), new("5%（軽量）", "load-step", 5), new("10%", "load-step", 10),
+            new("1%", "load-step", 1), new("2%", "load-step", 2), new("5%", "load-step", 5), new("10%", "load-step", 10),
         };
         HelperBox.ItemsSource = new List<Choice>
         {
             new("終わるまで待つ", "on-helper", "wait"), new("純正を一時停止して表示する", "on-helper", "suspend"), new("このツールを終了する", "on-helper", "exit"),
         };
-        ShowConfig();
-        timer.Tick += (_, _) => ShowState();
-        timer.Start();
-        Closed += (_, _) => timer.Stop();
-        ShowState();
-        Root.Loaded += async (_, _) => await LoadTemplatesAsync();
+        stateTimer.Tick += (_, _) => ShowState();
+        saveTimer.Tick += async (_, _) => { saveTimer.Stop(); await SaveAsync(); };
+        Closed += (_, _) =>
+        {
+            stateTimer.Stop();
+            if (!saveTimer.IsEnabled) return;
+            saveTimer.Stop();
+            _ = SaveAsync(); // the file is written before the first await
+        };
+        Root.Loaded += async (_, _) => await LoadAsync();
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern uint GetDpiForWindow(nint window);
 
-    private void ShowConfig()
+    private async Task LoadAsync()
     {
-        background = config["background"]?.ToString() ?? "";
-        BackgroundText.Text = background == "" ? "なし" : Path.GetFileName(background);
-        var fps = config["fps"]?.ToString();
-        Select(RateBox, fps is null or "0" ? "interval" : "fps", "10s");
-        Select(StepBox, "load-step", "5");
-        Select(HelperBox, "on-helper", "wait");
+        try
+        {
+            config = Engine.LoadConfig();
+            var items = await engine.ListAsync<TemplateItem>("templates");
+            ColorBox.ItemsSource = (await engine.ListAsync<NamedItem>("colors")).ConvertAll(c => new Choice(c.Name, "colors", c.Id));
+            background = config["background"]?.ToString() ?? "";
+            Select(ColorBox, "colors", "ember");
+            Select(RateBox, config["fps"]?.ToString() is null or "0" ? "interval" : "fps", "10s");
+            Select(StepBox, "load-step", "5");
+            Select(HelperBox, "on-helper", "wait");
+            TemplateList.ItemsSource = items;
+            TemplateList.SelectedItem = items.Find(t => t.Id == (config["template"]?.ToString() ?? "dual"));
+            loading = false;
+            ShowDetails();
+            ShowState();
+            stateTimer.Start();
+            await LoadPreviewsAsync();
+            AutostartText.Text = await Engine.HasTaskAsync()
+                ? "ログオン時に自動で起動します。変更は自動で保存されます。"
+                : "自動起動は未設定です。scripts\\Install.ps1 で設定できます。変更は自動で保存されます。";
+        }
+        catch (Exception e)
+        {
+            Fail("設定を読み込めません。" + e.Message);
+        }
     }
 
     private void Select(ComboBox box, string key, string fallback)
@@ -76,25 +105,62 @@ public sealed partial class MainWindow : Window
         box.SelectedIndex = index;
     }
 
-    private async Task LoadTemplatesAsync()
+    private static string Value(ComboBox box) => (box.SelectedItem as Choice)?.Value.ToString() ?? "";
+
+    private void ShowDetails()
+    {
+        BackgroundPanel.Visibility = TemplateList.SelectedItem is TemplateItem { Id: "image" } ? Visibility.Visible : Visibility.Collapsed;
+        BackgroundText.Text = background == "" ? "標準のグラデーション" : Path.GetFileName(background);
+        ClearButton.IsEnabled = background != "";
+        HelperText.Text = Value(HelperBox) switch
+        {
+            "wait" => "純正が動いている間は何も送りません。再起動すると純正が先に動くため、この表示は出ません。",
+            "suspend" => "純正を止めて、この表示を続けます。このツールが終わると純正は元どおり動きます。",
+            _ => "純正が動き出したら終了します。",
+        };
+    }
+
+    private void SettingChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (loading) return;
+        ShowDetails();
+        saveTimer.Stop();
+        saveTimer.Start();
+    }
+
+    private async Task SaveAsync()
     {
         try
         {
-            var items = await engine.TemplatesAsync();
-            TemplateList.ItemsSource = items;
-            var current = config["template"]?.ToString() ?? "dual";
-            TemplateList.SelectedItem = items.Find(t => t.Id == current);
+            config = Engine.LoadConfig();
+            if (TemplateList.SelectedItem is TemplateItem t) config["template"] = t.Id;
+            config["background"] = background;
+            config["fps"] = 0;
+            foreach (var box in new[] { ColorBox, RateBox, StepBox, HelperBox })
+            {
+                if (box.SelectedItem is Choice c) config[c.Key] = c.Value.DeepClone();
+            }
+            Engine.SaveConfig(config);
+            error = null;
+            if (Engine.IsRunning())
+            {
+                var (code, output) = await engine.RunAsync("reload");
+                if (code != 0) error = "保存しましたが、表示に反映できません。" + output;
+            }
             await LoadPreviewsAsync();
         }
         catch (Exception e)
         {
-            Show(InfoBarSeverity.Error, "テンプレートを読み込めません。" + e.Message);
+            error = "保存できません。" + e.Message;
         }
+        ShowState();
     }
 
     private async Task LoadPreviewsAsync()
     {
-        var previews = await engine.PreviewsAsync(background);
+        var wanted = Value(ColorBox) + "|" + background;
+        if (wanted == previewed) return;
+        var previews = await engine.PreviewsAsync(background, Value(ColorBox));
         foreach (var item in (List<TemplateItem>)TemplateList.ItemsSource)
         {
             if (!previews.TryGetValue(item.Id, out var data)) continue;
@@ -103,6 +169,7 @@ public sealed partial class MainWindow : Window
             await image.SetSourceAsync(stream.AsRandomAccessStream());
             item.Preview = image;
         }
+        previewed = wanted;
     }
 
     private async void PickBackground(object sender, RoutedEventArgs e)
@@ -123,54 +190,32 @@ public sealed partial class MainWindow : Window
         {
             await LoadPreviewsAsync();
         }
-        catch (Exception e)
+        catch (Exception)
         {
             background = previous;
-            Show(InfoBarSeverity.Error, "この画像は使えません。" + e.Message);
+            Fail("この画像は使えません。8192ピクセル以下のPNGかJPEGを選んでください。");
+            return;
         }
-        BackgroundText.Text = background == "" ? "なし" : Path.GetFileName(background);
+        ShowDetails();
+        await SaveAsync();
     }
 
-    private async void Apply(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            config = Engine.LoadConfig();
-            if (TemplateList.SelectedItem is TemplateItem t) config["template"] = t.Id;
-            config["background"] = background;
-            config["fps"] = 0;
-            foreach (var box in new[] { RateBox, StepBox, HelperBox })
-            {
-                if (box.SelectedItem is Choice c) config[c.Key] = c.Value.DeepClone();
-            }
-            Engine.SaveConfig(config);
-            if (!Engine.IsRunning())
-            {
-                Show(InfoBarSeverity.Success, "保存しました。「開始」で表示します。");
-                return;
-            }
-            var (code, output) = await engine.RunAsync("reload");
-            if (code == 0) Show(InfoBarSeverity.Success, "保存して反映しました。");
-            else Show(InfoBarSeverity.Warning, "保存しましたが、反映できません。" + output);
-        }
-        catch (Exception error)
-        {
-            Show(InfoBarSeverity.Error, "保存できません。" + error.Message);
-        }
-    }
+    private void PauseHelper(object sender, RoutedEventArgs e) =>
+        HelperBox.SelectedIndex = ((List<Choice>)HelperBox.ItemsSource).FindIndex(c => c.Value.ToString() == "suspend");
 
     private async void TogglePower(object sender, RoutedEventArgs e)
     {
         PowerButton.IsEnabled = false;
         try
         {
-            var error = Engine.IsRunning() ? (await engine.RunAsync("stop")).Output : await engine.StartAsync();
-            if (error != "") Show(InfoBarSeverity.Error, error);
-            await Task.Delay(1000);
+            var running = Engine.IsRunning();
+            var output = running ? (await engine.RunAsync("stop")).Output : await engine.StartAsync();
+            error = output == "" ? null : output;
+            for (var i = 0; i < 20 && Engine.IsRunning() == running; i++) await Task.Delay(200);
         }
-        catch (Exception error)
+        catch (Exception problem)
         {
-            Show(InfoBarSeverity.Error, error.Message);
+            error = problem.Message;
         }
         PowerButton.IsEnabled = true;
         ShowState();
@@ -179,17 +224,35 @@ public sealed partial class MainWindow : Window
     private void ShowState()
     {
         var running = Engine.IsRunning();
-        var status = Engine.Status();
+        var (kind, detail) = Engine.Status();
         PowerButton.Content = running ? "停止" : "開始";
-        StateText.Text = running
-            ? status.Contains(" WAIT ") ? "待機中：純正の表示が動いています" : "表示中"
-            : status.Contains(" STOP ") && !status.Contains("stop requested") ? "停止中：" + Reason(status) : "停止中";
+        PauseHelperButton.Visibility = Visibility.Collapsed;
+        if (running) StateText.Text = kind switch { "WAIT" => "待機中", "OFFLINE" => "LCDに接続できません", _ => "表示中" };
+        else StateText.Text = "停止中";
+
+        if (error != null) Show(InfoBarSeverity.Error, error);
+        else if (running && kind == "WAIT")
+        {
+            Show(InfoBarSeverity.Informational, "純正の表示が動いているため待っています。");
+            PauseHelperButton.Visibility = Visibility.Visible;
+        }
+        else if (running && kind == "OFFLINE") Show(InfoBarSeverity.Warning, "LCDに接続できません。間隔を空けて自動で試します。");
+        else if (running && detail.Contains("background error")) Show(InfoBarSeverity.Warning, "背景の画像を読み込めないため、標準の背景で表示しています。");
+        else if (running && detail.Contains("config error")) Show(InfoBarSeverity.Warning, "設定ファイルに誤りがあるため、前の設定で表示しています。" + After(detail, "config error:"));
+        else if (!running && kind == "STOP" && !detail.StartsWith("stop requested") && !detail.StartsWith("max-time"))
+            Show(InfoBarSeverity.Warning, "前回はエラーで止まりました。" + detail.Split(';')[0]);
+        else Message.IsOpen = false;
     }
 
-    private static string Reason(string status)
+    private static string After(string text, string mark) => text[(text.IndexOf(mark, StringComparison.Ordinal) + mark.Length)..];
+
+    private void Fail(string text)
     {
-        var text = status[(status.IndexOf(" STOP ", StringComparison.Ordinal) + 6)..];
-        return text.Split(';')[0];
+        error = text;
+        ShowState();
+        error = null; // shown until the next change of state
+        stateTimer.Stop();
+        stateTimer.Start();
     }
 
     private void Show(InfoBarSeverity severity, string text)

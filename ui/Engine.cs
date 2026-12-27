@@ -64,21 +64,22 @@ internal sealed class Engine
         }
     }
 
-    public async Task<List<TemplateItem>> TemplatesAsync()
+    /// <summary>Reads the answer of the "templates" or "colors" command.</summary>
+    public async Task<List<T>> ListAsync<T>(string command)
     {
-        var (code, output) = await RunAsync("templates");
+        var (code, output) = await RunAsync(command);
         if (code != 0) throw new InvalidOperationException(output);
-        return JsonSerializer.Deserialize<List<TemplateItem>>(output,
+        return JsonSerializer.Deserialize<List<T>>(output,
             new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? [];
     }
 
     /// <summary>Renders every template with sample values and returns the JPEG data by ID.</summary>
-    public async Task<Dictionary<string, byte[]>> PreviewsAsync(string background)
+    public async Task<Dictionary<string, byte[]>> PreviewsAsync(string background, string colors)
     {
         var dir = Directory.CreateTempSubdirectory("omen-lcd-lite-").FullName;
         try
         {
-            var (code, output) = await RunAsync("render", "--demo", "--out", dir, "--background", background);
+            var (code, output) = await RunAsync("render", "--demo", "--out", dir, "--background", background, "--colors", colors);
             if (code != 0) throw new InvalidOperationException(output);
             return Directory.GetFiles(dir, "*.jpg").ToDictionary(f => Path.GetFileNameWithoutExtension(f)!, File.ReadAllBytes);
         }
@@ -87,6 +88,9 @@ internal sealed class Engine
             Directory.Delete(dir, true);
         }
     }
+
+    public static async Task<bool> HasTaskAsync() =>
+        (await ExecuteAsync(Path.Combine(Environment.SystemDirectory, "schtasks.exe"), ["/query", "/tn", TaskName])).Item1 == 0;
 
     /// <summary>Starts the logon task when it is installed, otherwise the program itself.</summary>
     public async Task<string> StartAsync()
@@ -126,18 +130,20 @@ internal sealed class Engine
         return true;
     }
 
-    public static string Status()
+    /// <summary>The status file holds "time KIND detail".</summary>
+    public static (string Kind, string Detail) Status()
     {
         try
         {
             var newest = StatusPaths.MaxBy(File.GetLastWriteTimeUtc)!;
             using var s = new FileStream(newest, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             using var r = new StreamReader(s);
-            return r.ReadToEnd().Trim();
+            var parts = r.ReadToEnd().Trim().Split(' ', 3);
+            return parts.Length == 3 ? (parts[1], parts[2]) : ("", "");
         }
-        catch (IOException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            return "";
+            return ("", "");
         }
     }
 }

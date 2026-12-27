@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -37,6 +38,7 @@ type proc struct {
 	name    string
 	cpu     int64
 	written int64
+	faults  uint32
 }
 
 func query(class int32, buf []byte) []byte {
@@ -49,13 +51,14 @@ func query(class int32, buf []byte) []byte {
 
 func take(buf []byte) sample {
 	s := sample{at: time.Now(), procs: map[uint32]proc{}}
-	if b := query(windows.SystemProcessorPerformanceInformation, buf); len(b) > 0 {
+	// The length must be a multiple of the entry size.
+	if b := query(windows.SystemProcessorPerformanceInformation, buf[:runtime.NumCPU()*int(unsafe.Sizeof(cpuTimes{}))]); len(b) > 0 {
 		s.cpus = append(s.cpus, unsafe.Slice((*cpuTimes)(unsafe.Pointer(&b[0])), len(b)/int(unsafe.Sizeof(cpuTimes{})))...)
 	}
 	b := query(windows.SystemProcessInformation, buf)
 	for off := 0; b != nil; {
 		p := (*windows.SYSTEM_PROCESS_INFORMATION)(unsafe.Pointer(&b[off]))
-		s.procs[uint32(p.UniqueProcessID)] = proc{p.ImageName.String(), p.UserTime + p.KernelTime, p.WriteTransferCount}
+		s.procs[uint32(p.UniqueProcessID)] = proc{p.ImageName.String(), p.UserTime + p.KernelTime, p.WriteTransferCount, p.HardFaultCount}
 		if p.NextEntryOffset == 0 {
 			break
 		}
@@ -77,6 +80,7 @@ func describe(a, b sample) string {
 	type row struct {
 		name     string
 		cpu, mbs float64
+		faults   int64
 	}
 	sum := map[string]*row{}
 	for id, p := range b.procs {
@@ -89,6 +93,7 @@ func describe(a, b sample) string {
 		r.cpu += 100 * float64(p.cpu-old.cpu) / span
 		if _, known := a.procs[id]; known {
 			r.mbs += float64(p.written-old.written) / 1e6 / (span / 1e7)
+			r.faults += int64(p.faults - old.faults)
 		} else if id != 0 {
 			r.name = p.name + "(new)"
 		}
@@ -108,6 +113,11 @@ func describe(a, b sample) string {
 	out.WriteString(" | write")
 	for _, r := range rows[:min(4, len(rows))] {
 		fmt.Fprintf(&out, " %s=%.1fMB/s", r.name, r.mbs)
+	}
+	sort.Slice(rows, func(i, j int) bool { return rows[i].faults > rows[j].faults })
+	out.WriteString(" | hard faults")
+	for _, r := range rows[:min(4, len(rows))] {
+		fmt.Fprintf(&out, " %s=%d", r.name, r.faults)
 	}
 	return out.String()
 }
@@ -143,7 +153,7 @@ func main() {
 			events++
 			log(fmt.Sprintf("STALL queue %.0f->%.0f late+%d resync+%d over %.1fs:%s", last.Queue, a.Queue, a.Late-last.Late, a.Resync-last.Resync, now.at.Sub(prev.at).Seconds(), describe(prev, now)))
 			prev = now
-		} else if i%8 == 0 {
+		} else if i%2 == 0 {
 			now := take(buf)
 			if i%480 == 0 {
 				log("BASE" + describe(prev, now))

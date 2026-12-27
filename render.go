@@ -2,12 +2,10 @@ package main
 
 import (
 	"bytes"
-	"image/color"
+	"fmt"
 	"math"
 	"time"
 )
-
-type rgba = color.RGBA
 
 // easing is the time constant of moving gauges.
 const easing = 180 * time.Millisecond
@@ -19,6 +17,7 @@ type renderer struct {
 	template *template
 	quality  int
 	animate  bool
+	warning  string // something optional did not work
 
 	shown   sensors
 	shownAt time.Time
@@ -28,14 +27,19 @@ type renderer struct {
 }
 
 func newRenderer(o options) (*renderer, error) {
-	c, err := newCanvas()
+	c, err := newCanvas(findScheme(o.colors))
 	if err != nil {
 		return nil, err
 	}
 	r := &renderer{canvas: c, template: findTemplate(o.template), quality: o.quality, animate: o.period() <= 200*time.Millisecond, shown: noSensors()}
-	if r.template.ID == "image" && o.background != "" {
-		if err := c.loadBackground(o.background); err != nil {
-			return nil, err
+	if r.template.ID == "image" {
+		if o.background != "" {
+			if err := c.loadBackground(o.background); err != nil {
+				r.warning = fmt.Sprintf(" background error: %v", err)
+			}
+		}
+		if o.background == "" || r.warning != "" {
+			c.gradientBackground()
 		}
 	}
 	return r, nil

@@ -3,6 +3,8 @@ using Microsoft.UI.Xaml.Media;
 
 namespace OmenLcdLite.Settings;
 
+public sealed record NamedItem(string Id, string Name);
+
 public sealed class TemplateItem : INotifyPropertyChanged
 {
     private ImageSource? preview;

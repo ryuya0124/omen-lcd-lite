@@ -18,7 +18,7 @@ func TestTempFeed(t *testing.T) {
 		want float64 // 0 means an error
 	}{{`{"cpuTemperature":56.6,"x":[1]}`, 56.6}, {`{"cpuTemperature":null}`, 0}, {`{}`, 0}, {`{"cpuTemperature":-267}`, 0}, {`oops`, 0}} {
 		body = c.body
-		if v, err := fetchTemp(s.Client(), s.URL, "cpuTemperature"); v != c.want || (err == nil) != (c.want != 0) {
+		if v, err := fetchTemp(s.URL, "cpuTemperature"); v != c.want || (err == nil) != (c.want != 0) {
 			t.Errorf("%s: got %v, %v", c.body, v, err)
 		}
 	}

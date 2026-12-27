@@ -7,26 +7,40 @@
     <Window.SystemBackdrop>
         <MicaBackdrop />
     </Window.SystemBackdrop>
-    <Grid x:Name="Root" Padding="24,16,24,24" RowSpacing="16" ColumnSpacing="24">
+    <Grid x:Name="Root" RowSpacing="12" ColumnSpacing="24">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="300" />
+            <ColumnDefinition Width="320" />
         </Grid.ColumnDefinitions>
 
-        <TextBlock Text="LCDの表示" Style="{ThemeResource TitleTextBlockStyle}" />
-        <TextBlock x:Name="StateText" Grid.Column="1" VerticalAlignment="Bottom" TextWrapping="Wrap"
-                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        <Grid Grid.ColumnSpan="2" Padding="24,20,24,0" ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="LCDの表示" Style="{ThemeResource TitleTextBlockStyle}" />
+            <TextBlock x:Name="StateText" Grid.Column="1" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+            <Button x:Name="PowerButton" Grid.Column="2" MinWidth="96" Content="開始" Click="TogglePower" />
+        </Grid>
 
-        <GridView x:Name="TemplateList" Grid.Row="1" SelectionMode="Single" AutomationProperties.Name="テンプレート">
+        <InfoBar x:Name="Message" Grid.Row="1" Grid.ColumnSpan="2" Margin="24,0" IsOpen="False" IsClosable="False">
+            <InfoBar.ActionButton>
+                <Button x:Name="PauseHelperButton" Content="純正を一時停止して表示" Click="PauseHelper" />
+            </InfoBar.ActionButton>
+        </InfoBar>
+
+        <GridView x:Name="TemplateList" Grid.Row="2" Padding="20,4,0,24" SelectionMode="Single"
+                  AutomationProperties.Name="テンプレート" SelectionChanged="SettingChanged">
             <GridView.ItemTemplate>
                 <DataTemplate x:DataType="local:TemplateItem">
-                    <StackPanel Width="168" Padding="4,8" Spacing="6" ToolTipService.ToolTip="{x:Bind Description}"
-                                AutomationProperties.Name="{x:Bind Name}">
+                    <StackPanel Width="172" Padding="6,10" Spacing="8" ToolTipService.ToolTip="{x:Bind Description}"
+                                AutomationProperties.Name="{x:Bind Name}" AutomationProperties.HelpText="{x:Bind Description}">
                         <Border Width="156" Height="156" CornerRadius="78" Background="Black">
                             <Image Source="{x:Bind Preview, Mode=OneWay}" />
                         </Border>
@@ -36,27 +50,36 @@
             </GridView.ItemTemplate>
         </GridView>
 
-        <ScrollViewer Grid.Row="1" Grid.Column="1">
-            <StackPanel Spacing="20" Padding="0,0,12,0">
-                <ComboBox x:Name="RateBox" Header="更新頻度" HorizontalAlignment="Stretch" />
-                <ComboBox x:Name="StepBox" Header="使用率の刻み" HorizontalAlignment="Stretch" />
-                <StackPanel Spacing="8">
-                    <TextBlock Text="「画像 + 数値」の背景" />
+        <ScrollViewer Grid.Row="2" Grid.Column="1">
+            <StackPanel Spacing="20" Padding="0,8,24,24">
+                <ComboBox x:Name="ColorBox" Header="配色" HorizontalAlignment="Stretch" SelectionChanged="SettingChanged" />
+                <StackPanel x:Name="BackgroundPanel" Spacing="8">
+                    <TextBlock Text="背景の画像" />
                     <TextBlock x:Name="BackgroundText" TextTrimming="CharacterEllipsis"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <Button Content="画像を選ぶ" Click="PickBackground" />
-                        <Button Content="なしにする" Click="ClearBackground" />
+                        <Button x:Name="ClearButton" Content="標準に戻す" Click="ClearBackground" />
                     </StackPanel>
                 </StackPanel>
-                <ComboBox x:Name="HelperBox" Header="純正の表示が動いているとき" HorizontalAlignment="Stretch" />
+                <StackPanel Spacing="4">
+                    <ComboBox x:Name="RateBox" Header="更新頻度" HorizontalAlignment="Stretch" SelectionChanged="SettingChanged" />
+                    <TextBlock Text="回数を上げるとメーターが滑らかに動き、CPUを少し多く使います。" TextWrapping="Wrap"
+                               Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+                <StackPanel Spacing="4">
+                    <ComboBox x:Name="StepBox" Header="使用率の刻み" HorizontalAlignment="Stretch" SelectionChanged="SettingChanged" />
+                    <TextBlock Text="粗いほど表示が落ち着き、送信が減ります。" TextWrapping="Wrap"
+                               Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+                <StackPanel Spacing="4">
+                    <ComboBox x:Name="HelperBox" Header="純正の表示が動いているとき" HorizontalAlignment="Stretch" SelectionChanged="SettingChanged" />
+                    <TextBlock x:Name="HelperText" TextWrapping="Wrap"
+                               Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+                <TextBlock x:Name="AutostartText" TextWrapping="Wrap" Style="{ThemeResource CaptionTextBlockStyle}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </StackPanel>
         </ScrollViewer>
-
-        <InfoBar x:Name="Message" Grid.Row="2" IsOpen="False" />
-        <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Spacing="8">
-            <Button x:Name="PowerButton" Content="開始" Click="TogglePower" />
-            <Button x:Name="ApplyButton" Content="保存して反映" Style="{ThemeResource AccentButtonStyle}" Click="Apply" />
-        </StackPanel>
     </Grid>
 </Window>

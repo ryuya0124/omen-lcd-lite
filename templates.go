@@ -37,14 +37,18 @@ type template struct {
 
 var templates = []template{
 	{"dual", "CPU / GPU", "温度と使用率を左右に並べる標準表示", usesTemp | usesLoad, drawDual},
-	{"temperature", "温度中心", "CPUとGPUの温度を大きく表示", usesTemp, drawTemperature},
-	{"usage", "使用率中心", "CPUとGPUの使用率を大きく表示", usesLoad, drawUsage},
 	{"rings", "二重リング", "使用率のリングと温度", usesTemp | usesLoad, drawRings},
-	{"gauges", "メーター", "上下に並んだ半円メーター", usesTemp | usesLoad, drawGauges},
+	{"ticks", "目盛りメーター", "左右の目盛りが使用率、中央が温度", usesTemp | usesLoad, drawTicks},
+	{"gauges", "メーター", "左右に並んだ丸いメーター", usesTemp | usesLoad, drawGauges},
+	{"focus-cpu", "CPUだけ", "CPUを1つの大きなメーターで表示", usesTemp | usesLoad, drawFocusCPU},
+	{"focus-gpu", "GPUだけ", "GPUを1つの大きなメーターで表示", usesTemp | usesLoad, drawFocusGPU},
+	{"temperature", "温度中心", "温度を大きく表示。左右の弧も温度", usesTemp, drawTemperature},
+	{"usage", "使用率中心", "使用率を大きく表示", usesLoad, drawUsage},
 	{"bars", "縦バー", "4本の縦バーで温度と使用率を比較", usesTemp | usesLoad, drawBars},
-	{"graph", "グラフ", "使用率の推移をグラフで表示", usesLoad | usesHistory, drawGraph},
-	{"clock", "時計", "大きな時刻と日付、秒のリング", usesClock | usesSeconds, drawClock},
+	{"graph", "グラフ", "使用率の推移", usesLoad | usesHistory, drawGraph},
+	{"clock", "時計", "時刻と日付。周囲の点が秒", usesClock | usesSeconds, drawClock},
 	{"clock-stats", "時計 + 数値", "時刻の下に温度と使用率", usesClock | usesTemp | usesLoad, drawClockStats},
+	{"clock-rings", "時計 + リング", "時刻の周りに使用率のリング", usesClock | usesTemp | usesLoad, drawClockRings},
 	{"image", "画像 + 数値", "好きな画像の上に数値を表示", usesTemp | usesLoad, drawImage},
 	{"minimal", "ミニマル", "使用率だけの静かな表示", usesLoad, drawMinimal},
 }
@@ -82,7 +86,7 @@ func (t *template) view(target, shown sensors, now time.Time, history *[historyS
 		v.cpuLoadLevel, v.gpuLoadLevel = level(shown.cpuLoad, 0, 100), level(shown.gpuLoad, 0, 100)
 	}
 	if t.uses&usesClock != 0 {
-		v.clock, v.date = now.Format("15:04"), now.Format("01/02 Mon")
+		v.clock, v.date = now.Format("15:04"), now.Format("1/2 Mon")
 	}
 	if t.uses&usesSeconds != 0 {
 		v.seconds = now.Second()
@@ -93,18 +97,6 @@ func (t *template) view(target, shown sensors, now time.Time, history *[historyS
 	return v
 }
 
-// headline prefers the temperature and falls back to the load, because CPU
-// temperature is not available without a driver on many PCs.
-func headline(temp, load string) (string, string) {
-	switch {
-	case temp != "":
-		return temp, load
-	case load != "":
-		return load, ""
-	}
-	return "--", ""
-}
-
 func orDash(s string) string {
 	if s == "" {
 		return "--"
@@ -112,125 +104,198 @@ func orDash(s string) string {
 	return s
 }
 
-func drawDual(c *canvas, v *view) {
-	half := func(x int, name, temp, load string, lv int, col rgba) {
-		big, small := headline(temp, load)
-		c.text(x, 150, 30, true, col, name)
-		c.text(x, 232, 72, true, white, big)
-		c.text(x, 284, 32, false, gray, small)
-		c.bar(x-75, 302, 150, 12, lv, col)
+// side is the CPU or the GPU half of a view.
+type side struct {
+	name, temp, load     string
+	tempLevel, loadLevel int
+	col                  rgba
+}
+
+func (c *canvas) sides(v *view) [2]side {
+	return [2]side{
+		{"CPU", v.cpuTemp, v.cpuLoad, v.cpuTempLevel, v.cpuLoadLevel, c.cpu},
+		{"GPU", v.gpuTemp, v.gpuLoad, v.gpuTempLevel, v.gpuLoadLevel, c.gpu},
 	}
-	half(140, "CPU", v.cpuTemp, v.cpuLoad, v.cpuLoadLevel, cpuColor)
-	half(340, "GPU", v.gpuTemp, v.gpuLoad, v.gpuLoadLevel, gpuColor)
 }
 
-func drawTemperature(c *canvas, v *view) {
-	c.text(240, 95, 28, true, cpuColor, "CPU")
-	c.text(240, 210, 120, true, white, orDash(v.cpuTemp))
-	c.rect(120, 240, 240, 2, dim)
-	c.text(240, 365, 120, true, white, orDash(v.gpuTemp))
-	c.text(240, 410, 28, true, gpuColor, "GPU")
+// headline prefers the temperature and falls back to the load, because the CPU
+// temperature is not available on every PC.
+func (s *side) headline() (big, small string, col rgba) {
+	if s.temp != "" {
+		return s.temp, s.load, s.heat()
+	}
+	return orDash(s.load), "", white
 }
 
-func drawUsage(c *canvas, v *view) {
-	c.text(240, 80, 26, true, cpuColor, "CPU")
-	c.text(240, 175, 96, true, white, orDash(v.cpuLoad))
-	c.bar(90, 200, 300, 18, v.cpuLoadLevel, cpuColor)
-	c.bar(90, 262, 300, 18, v.gpuLoadLevel, gpuColor)
-	c.text(240, 375, 96, true, white, orDash(v.gpuLoad))
-	c.text(240, 415, 26, true, gpuColor, "GPU")
+// heat turns the number amber from 80 and red from 90 degrees.
+func (s *side) heat() rgba {
+	switch {
+	case s.tempLevel >= 875:
+		return red
+	case s.tempLevel >= 750:
+		return amber
+	}
+	return white
+}
+
+func drawDual(c *canvas, v *view) {
+	c.rect(239, 150, 2, 180, dim)
+	for i, s := range c.sides(v) {
+		x := 132 + 216*i
+		big, small, col := s.headline()
+		c.text(x, 146, 30, bold, s.col, s.name)
+		c.value(x, 248, 104, bold, col, big)
+		c.value(x, 300, 40, regular, white, small)
+		c.bar(x-70, 322, 140, 14, s.loadLevel, s.col)
+	}
 }
 
 func drawRings(c *canvas, v *view) {
-	c.ring(ringKey{240, 240, 215, 26, 0, 360}, v.cpuLoadLevel, cpuColor)
-	c.ring(ringKey{240, 240, 180, 26, 0, 360}, v.gpuLoadLevel, gpuColor)
-	cpu, _ := headline(v.cpuTemp, v.cpuLoad)
-	gpu, _ := headline(v.gpuTemp, v.gpuLoad)
-	c.text(240, 160, 24, true, cpuColor, "CPU")
-	c.text(240, 226, 64, true, white, cpu)
-	c.text(240, 308, 64, true, white, gpu)
-	c.text(240, 342, 24, true, gpuColor, "GPU")
+	for i, s := range c.sides(v) {
+		c.ring(ringKey{240, 240, 221 - 33*i, 24, 0, 360}, s.loadLevel, s.col)
+		big, _, col := s.headline()
+		c.text(240, 148+216*i, 26, bold, s.col, s.name)
+		c.value(240, 226+94*i, 84, bold, col, big)
+	}
+}
+
+func drawTicks(c *canvas, v *view) {
+	for i, s := range c.sides(v) {
+		sign := 2*i - 1
+		c.ticks(ringKey{240, 240, 228, 30, 180 - 14*sign, -152 * sign}, 28, s.loadLevel, s.col)
+		x := 240 + 82*sign
+		big, small, col := s.headline()
+		c.text(x, 176, 26, bold, s.col, s.name)
+		c.value(x, 260, 84, bold, col, big)
+		c.value(x, 308, 34, regular, white, small)
+	}
 }
 
 func drawGauges(c *canvas, v *view) {
-	half := func(x int, name, temp, load string, lv int, col rgba) {
-		big, small := headline(temp, load)
-		c.ring(ringKey{x, 240, 92, 18, 225, 270}, lv, col)
-		c.text(x, 256, 46, true, white, big)
-		c.text(x, 292, 24, false, gray, small)
-		c.text(x, 328, 24, true, col, name)
+	for i, s := range c.sides(v) {
+		x := 126 + 228*i
+		big, small, col := s.headline()
+		c.ring(ringKey{x, 240, 94, 20, 225, 270}, s.loadLevel, s.col)
+		c.value(x, 256, 64, bold, col, big)
+		c.value(x, 292, 28, regular, white, small)
+		c.text(x, 336, 26, bold, s.col, s.name)
 	}
-	half(130, "CPU", v.cpuTemp, v.cpuLoad, v.cpuLoadLevel, cpuColor)
-	half(350, "GPU", v.gpuTemp, v.gpuLoad, v.gpuLoadLevel, gpuColor)
+}
+
+func drawFocusCPU(c *canvas, v *view) { drawFocus(c, c.sides(v)[0]) }
+func drawFocusGPU(c *canvas, v *view) { drawFocus(c, c.sides(v)[1]) }
+
+func drawFocus(c *canvas, s side) {
+	big, small, col := s.headline()
+	c.ring(ringKey{240, 240, 212, 30, 225, 270}, s.loadLevel, s.col)
+	c.value(240, 280, 176, bold, col, big)
+	c.value(240, 350, 54, regular, white, small)
+	c.text(240, 420, 34, bold, s.col, s.name)
+}
+
+func drawTemperature(c *canvas, v *view) {
+	c.rect(130, 239, 220, 2, dim)
+	for i, s := range c.sides(v) {
+		sign := 2*i - 1
+		c.ring(ringKey{240, 240, 224, 18, 180 - 38*sign, -104 * sign}, s.tempLevel, s.col)
+		c.text(240, 88+330*i, 28, bold, s.col, s.name)
+		c.value(240, 210+154*i, 134, bold, s.heat(), orDash(s.temp))
+	}
+}
+
+func drawUsage(c *canvas, v *view) {
+	for i, s := range c.sides(v) {
+		c.text(240, 86+332*i, 28, bold, s.col, s.name)
+		c.value(240, 186+188*i, 112, bold, white, orDash(s.load))
+		c.bar(90, 208+44*i, 300, 20, s.loadLevel, s.col)
+	}
 }
 
 func drawBars(c *canvas, v *view) {
-	col := func(x int, top, name string, lv int, col rgba) {
-		c.text(x, 110, 28, true, white, orDash(top))
-		c.column(x-24, 130, 48, 220, lv, col)
-		c.text(x, 380, 20, false, gray, name)
+	for i, s := range c.sides(v) {
+		x := 144 + 192*i
+		c.value(x-40, 122, 32, bold, s.heat(), orDash(s.temp))
+		c.value(x+40, 122, 32, bold, white, orDash(s.load))
+		c.column(x-62, 140, 44, 206, s.tempLevel, scale(s.col, 6, 10))
+		c.column(x+18, 140, 44, 206, s.loadLevel, s.col)
+		c.text(x-40, 372, 18, regular, gray, "TEMP")
+		c.text(x+40, 372, 18, regular, gray, "LOAD")
+		c.text(x, 412, 28, bold, s.col, s.name)
 	}
-	col(105, v.cpuTemp, "TEMP", v.cpuTempLevel, cpuColor)
-	col(185, v.cpuLoad, "LOAD", v.cpuLoadLevel, cpuColor)
-	col(295, v.gpuTemp, "TEMP", v.gpuTempLevel, gpuColor)
-	col(375, v.gpuLoad, "LOAD", v.gpuLoadLevel, gpuColor)
-	c.text(145, 415, 26, true, cpuColor, "CPU")
-	c.text(335, 415, 26, true, gpuColor, "GPU")
 }
 
 func drawGraph(c *canvas, v *view) {
-	c.text(150, 105, 34, true, cpuColor, "CPU "+orDash(v.cpuLoad))
-	c.text(330, 105, 34, true, gpuColor, "GPU "+orDash(v.gpuLoad))
-	plot := func(top, which int, col rgba) {
-		const w, h, step = 384, 120, 384 / historySize
-		c.rect(48, top, w, h, rgba{R: 18, G: 20, B: 24, A: 255})
-		for i := range historySize {
-			if v.history == nil {
-				break
-			}
-			n := int(v.history[i][which]) * h / 100
-			c.rect(48+i*step, top+h-n, step, n, rgba{R: col.R / 3, G: col.G / 3, B: col.B / 3, A: 255})
-			c.rect(48+i*step, top+h-max(n, 2), step, 3, col)
+	for i, s := range c.sides(v) {
+		const w, h = 372, 122
+		x, y := 240-w/2, 112+134*i
+		c.round(x, y, w, h, 12, panel)
+		c.rect(x, y+h/2, w, 1, dim)
+		if v.history != nil {
+			c.plot(x, y, w, h, func(k int) uint8 { return v.history[k][i] }, historySize, s.col)
 		}
+		c.text(180+120*i, 84+332*i, 28, bold, s.col, s.name)
+		c.value(180+120*i+[2]int{76, -76}[i], 84+332*i, 34, bold, white, orDash(s.load))
 	}
-	plot(130, 0, cpuColor)
-	plot(265, 1, gpuColor)
 }
 
 func drawClock(c *canvas, v *view) {
-	c.ring(ringKey{240, 240, 222, 10, 0, 360}, (v.seconds+1)*1000/60, gpuColor)
-	c.text(240, 270, 132, true, white, v.clock)
-	c.text(240, 330, 34, false, gray, v.date)
+	for i := range 60 {
+		x, y := polar(240, 240, 222, float64(i*6))
+		size, col := 6.0, dim
+		if i%5 == 0 {
+			size = 10
+		}
+		if i <= v.seconds {
+			col = scale(c.gpu, 40+60*i/max(v.seconds, 1), 100)
+		}
+		c.line(x, y, x, y, size, col)
+	}
+	c.text(240, 276, 144, light, white, v.clock)
+	c.text(240, 336, 36, regular, gray, v.date)
 }
 
 func drawClockStats(c *canvas, v *view) {
-	c.text(240, 200, 118, true, white, v.clock)
-	c.text(240, 245, 28, false, gray, v.date)
-	c.text(150, 315, 26, true, cpuColor, "CPU")
-	c.text(330, 315, 26, true, gpuColor, "GPU")
-	cb, cs := headline(v.cpuTemp, v.cpuLoad)
-	gb, gs := headline(v.gpuTemp, v.gpuLoad)
-	c.text(150, 362, 44, true, white, cb)
-	c.text(330, 362, 44, true, white, gb)
-	c.text(150, 395, 24, false, gray, cs)
-	c.text(330, 395, 24, false, gray, gs)
+	c.text(240, 190, 130, light, white, v.clock)
+	c.text(240, 234, 30, regular, gray, v.date)
+	c.rect(120, 262, 240, 2, dim)
+	for i, s := range c.sides(v) {
+		x := 152 + 176*i
+		big, small, col := s.headline()
+		c.text(x, 304, 24, bold, s.col, s.name)
+		c.value(x, 362, 60, bold, col, big)
+		c.value(x, 400, 30, regular, white, small)
+	}
+}
+
+func drawClockRings(c *canvas, v *view) {
+	c.text(240, 262, 118, light, white, v.clock)
+	c.text(240, 164, 28, regular, gray, v.date)
+	for i, s := range c.sides(v) {
+		c.ring(ringKey{240, 240, 226 - 22*i, 14, 0, 360}, s.loadLevel, s.col)
+		big, _, col := s.headline()
+		x := 186 + 108*i
+		c.value(x, 332, 46, bold, col, big)
+		c.text(x, 362, 20, bold, s.col, s.name)
+	}
 }
 
 func drawImage(c *canvas, v *view) {
-	half := func(x int, name, temp, load string, lv int, col rgba) {
-		big, small := headline(temp, load)
-		c.text(x, 330, 24, true, col, name)
-		c.text(x, 382, 52, true, white, big)
-		c.text(x, 412, 24, false, white, small)
-		c.bar(x-60, 424, 120, 8, lv, col)
+	for i, s := range c.sides(v) {
+		x := 158 + 164*i
+		big, small, col := s.headline()
+		c.text(x, 318, 24, bold, s.col, s.name)
+		c.value(x-26, 378, 64, bold, col, big)
+		if small != "" {
+			c.value(x+50, 378, 28, regular, white, small)
+		}
+		c.bar(x-66, 396, 132, 10, s.loadLevel, s.col)
 	}
-	half(160, "CPU", v.cpuTemp, v.cpuLoad, v.cpuLoadLevel, cpuColor)
-	half(320, "GPU", v.gpuTemp, v.gpuLoad, v.gpuLoadLevel, gpuColor)
 }
 
 func drawMinimal(c *canvas, v *view) {
-	c.text(150, 262, 64, false, white, orDash(v.cpuLoad))
-	c.text(330, 262, 64, false, white, orDash(v.gpuLoad))
-	c.bar(100, 290, 100, 3, v.cpuLoadLevel, cpuColor)
-	c.bar(280, 290, 100, 3, v.gpuLoadLevel, gpuColor)
+	for i, s := range c.sides(v) {
+		x := 136 + 208*i
+		c.value(x, 258, 92, light, white, orDash(s.load))
+		c.bar(x-60, 292, 120, 4, s.loadLevel, s.col)
+	}
 }

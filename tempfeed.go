@@ -1,12 +1,13 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"math"
 	"net"
-	"net/http"
 	"net/url"
 	"sync"
 	"time"
@@ -40,17 +41,11 @@ func validateFeedURL(s string) error {
 
 func newTempFeed(address, key string) *tempFeed {
 	f := &tempFeed{quit: make(chan struct{})}
-	client := &http.Client{
-		Timeout:       3 * time.Second,
-		Transport:     &http.Transport{Proxy: nil, MaxIdleConns: 1},
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}
 	go func() {
-		defer client.CloseIdleConnections()
 		tick := time.NewTicker(feedInterval)
 		defer tick.Stop()
 		for {
-			if v, err := fetchTemp(client, address, key); err == nil {
+			if v, err := fetchTemp(address, key); err == nil {
 				f.mu.Lock()
 				f.value, f.at = v, time.Now()
 				f.mu.Unlock()
@@ -65,17 +60,44 @@ func newTempFeed(address, key string) *tempFeed {
 	return f
 }
 
-func fetchTemp(client *http.Client, address, key string) (float64, error) {
-	resp, err := client.Get(address)
+// httpGet speaks just enough HTTP/1.0 for a page on this PC. Linking net/http
+// would nearly double the memory use of this program.
+func httpGet(address string) ([]byte, error) {
+	u, err := url.Parse(address)
+	if err != nil {
+		return nil, err
+	}
+	port := u.Port()
+	if port == "" {
+		port = "80"
+	}
+	conn, err := net.DialTimeout("tcp", net.JoinHostPort(u.Hostname(), port), time.Second)
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(3 * time.Second))
+	if _, err := fmt.Fprintf(conn, "GET %s HTTP/1.0\r\nHost: %s\r\nAccept: application/json\r\n\r\n", u.RequestURI(), u.Host); err != nil {
+		return nil, err
+	}
+	b, err := io.ReadAll(io.LimitReader(conn, 4<<20))
+	if err != nil {
+		return nil, err
+	}
+	head, body, ok := bytes.Cut(b, []byte("\r\n\r\n"))
+	if status := bytes.Fields(head); !ok || len(status) < 2 || string(status[1]) != "200" {
+		return nil, errors.New("unexpected HTTP answer")
+	}
+	return body, nil
+}
+
+func fetchTemp(address, key string) (float64, error) {
+	body, err := httpGet(address)
 	if err != nil {
 		return 0, err
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return 0, errors.New(resp.Status)
-	}
 	var fields map[string]json.RawMessage
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&fields); err != nil {
+	if err := json.Unmarshal(body, &fields); err != nil {
 		return 0, err
 	}
 	var v float64
