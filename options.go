@@ -24,12 +24,12 @@ const (
 )
 
 type options struct {
-	config, onHelper, helpers, device, gpu, cpus, audio, status, trace, out       string
-	cpuTempURL, cpuTempKey                                                        string
-	template, colors, background, packetGap                                       string
-	interval, refresh, helperCheck, helperQuiet, maxTime, sensorInterval, idleOff time.Duration
-	quality, loadStep, audioLimit, fps, brightness                                int
-	afterburner, everyFrame, demo                                                 bool
+	config, onHelper, helpers, device, gpu, cpus, audio, status, trace, out             string
+	cpuTempURL, cpuTempKey                                                              string
+	template, colors, background, packetGap                                             string
+	interval, refresh, helperCheck, helperQuiet, maxTime, sensorInterval, idleOff, fade time.Duration
+	quality, loadStep, audioLimit, fps, brightness                                      int
+	afterburner, everyFrame, demo                                                       bool
 }
 
 // elevated reports administrator rights. The config file belongs to the user,
@@ -70,6 +70,7 @@ func parseOptions(mode string, args []string) (o options, err error) {
 	fs.StringVar(&o.background, "background", "", "PNG or JPEG for the image template")
 	fs.IntVar(&o.fps, "fps", 60, "pictures per second (5-60), 0 uses interval")
 	fs.DurationVar(&o.sensorInterval, "sensor-interval", time.Second, "how often to read the sensors at most (500ms-1m)")
+	fs.DurationVar(&o.fade, "fade", 400*time.Millisecond, "how long a number takes to turn into the next one (0-1s), 0 at once")
 	fs.BoolVar(&o.everyFrame, "every-frame", false, "send unchanged pictures too (load test)")
 	fs.BoolVar(&o.demo, "demo", false, "render with sample values")
 	fs.DurationVar(&o.maxTime, "max-time", 0, "stop after this time, 0 means no limit")
@@ -168,6 +169,8 @@ func (o options) validate() error {
 		return errors.New("fps must be 0 or 5-60")
 	case !between(o.sensorInterval, 500*time.Millisecond, time.Minute):
 		return errors.New("sensor-interval must be 500ms-1m")
+	case !between(o.fade, 0, time.Second):
+		return errors.New("fade must be 0-1s")
 	case findTemplate(o.template) == nil:
 		return fmt.Errorf("unknown template %q", o.template)
 	case o.idleOff != 0 && !between(o.idleOff, 10*time.Second, 24*time.Hour):

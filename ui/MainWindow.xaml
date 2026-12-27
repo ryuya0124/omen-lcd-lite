@@ -74,6 +74,11 @@
                                Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 </StackPanel>
                 <StackPanel Spacing="4">
+                    <ComboBox x:Name="FadeBox" Header="数字の切り替わり" HorizontalAlignment="Stretch" SelectionChanged="SettingChanged" />
+                    <TextBlock x:Name="FadeText" TextWrapping="Wrap"
+                               Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+                <StackPanel Spacing="4">
                     <ComboBox x:Name="StepBox" Header="使用率の刻み" HorizontalAlignment="Stretch" SelectionChanged="SettingChanged" />
                     <TextBlock Text="粗いほど表示が落ち着き、送信が減ります。" TextWrapping="Wrap"
                                Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />

@@ -41,6 +41,11 @@ public sealed partial class MainWindow : Window
             new("毎秒5回", "fps", 5), new("毎秒10回", "fps", 10), new("毎秒15回", "fps", 15), new("毎秒24回", "fps", 24),
             new("毎秒30回", "fps", 30), new("毎秒45回", "fps", 45), new("毎秒60回（標準）", "fps", 60),
         };
+        FadeBox.ItemsSource = new List<Choice>
+        {
+            new("すぐに変える", "fade", "0s"), new("速い（0.2秒）", "fade", "200ms"), new("標準（0.4秒）", "fade", "400ms"),
+            new("ゆっくり（0.7秒）", "fade", "700ms"), new("とてもゆっくり（1秒）", "fade", "1s"),
+        };
         StepBox.ItemsSource = new List<Choice>
         {
             new("1%", "load-step", 1), new("2%", "load-step", 2), new("5%", "load-step", 5), new("10%", "load-step", 10),
@@ -82,6 +87,7 @@ public sealed partial class MainWindow : Window
             // Without fps, a written interval counts; the program does the same.
             var slow = config["fps"] is { } fps ? fps.ToString() == "0" : config["interval"] != null;
             Select(RateBox, slow ? "interval" : "fps", slow ? "10s" : "60");
+            Select(FadeBox, "fade", "400ms");
             Select(StepBox, "load-step", "5");
             Select(IdleBox, "idle-off", "5m");
             Select(HelperBox, "on-helper", "wait");
@@ -145,6 +151,9 @@ public sealed partial class MainWindow : Window
         RateText.Text = selected is { Animated: true } && RateBox.SelectedItem is Choice { Key: "interval" }
             ? "この表示を動かすには、毎秒5回以上を選んでください。"
             : "回数を上げると滑らかに動き、CPUを少し多く使います。";
+        FadeText.Text = RateBox.SelectedItem is Choice { Key: "interval" }
+            ? "毎秒5回以上のときだけ滑らかに変わります。"
+            : "数字が次の値へ溶け替わる時間です。";
         BackgroundText.Text = background == "" ? "標準のグラデーション" : Path.GetFileName(background);
         ClearButton.IsEnabled = background != "";
         HelperText.Text = Value(HelperBox) switch
@@ -171,7 +180,7 @@ public sealed partial class MainWindow : Window
             if (selected != null) config["template"] = selected.Id;
             config["background"] = background;
             config["fps"] = 0; // unless the chosen rate says otherwise
-            foreach (var box in new[] { ColorBox, RateBox, StepBox, IdleBox, HelperBox })
+            foreach (var box in new[] { ColorBox, RateBox, FadeBox, StepBox, IdleBox, HelperBox })
             {
                 if (box.SelectedItem is Choice c) config[c.Key] = c.Value.DeepClone();
             }

@@ -8,10 +8,6 @@ import (
 	"golang.org/x/image/math/fixed"
 )
 
-// change is how long a number takes to turn into the next one. It must be
-// shorter than the sensor interval.
-const change = 400 * time.Millisecond
-
 // spot names a text by where it is drawn. The place given by the template
 // counts, not the computed one, because that moves with the number of digits.
 type spot struct{ x, y, size, part int }
@@ -30,11 +26,11 @@ type shownText struct {
 	since    time.Time
 }
 
-// transitions belong to one canvas. Without smooth, everything changes at once.
+// transitions belong to one canvas.
 type transitions struct {
-	smooth bool
-	clock  time.Time // of the picture
-	moving bool      // the next picture differs even if the values stay
+	fade   time.Duration // for one number to turn into the next, 0 for at once
+	clock  time.Time     // of the picture
+	moving bool          // the next picture differs even if the values stay
 	texts  map[spot]*shownText
 	levels map[spot]*shownLevel
 }
@@ -47,8 +43,8 @@ type shownLevel struct {
 // progress eases from 0 to 1 and notes whether there is more to come.
 func (c *canvas) progress(since time.Time) float64 {
 	p := 1.0
-	if c.smooth {
-		p = min(max(float64(c.clock.Sub(since))/float64(change), 0), 1)
+	if c.fade > 0 {
+		p = min(max(float64(c.clock.Sub(since))/float64(c.fade), 0), 1)
 	}
 	if p < 1 {
 		c.moving = true

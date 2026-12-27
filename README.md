@@ -96,6 +96,7 @@ dotnet build ui\OmenLcdLite.Settings.csproj -c Release -p:UseSharedCompilation=f
 | `background` | なし | 「画像」のテンプレートの背景（PNG/JPEG、8192ピクセルまで）。読めないときは標準の背景 |
 | `fps` | `60` | 毎秒の更新回数（5〜60）。`0` は `interval` を使う |
 | `interval` | `10s` | 更新間隔（1秒〜10分）。`fps` を書かずにこれだけ書いた場合も有効 |
+| `fade` | `400ms` | 数字が次の値へ切り替わる時間（0〜1秒）。`0` はすぐに変える |
 | `idle-off` | `5m` | PCを使わないときLCDを消すまでの時間（10秒〜24時間）。`0` は消さない |
 | `sensor-interval` | `1s` | センサーを読む最短間隔 |
 | `load-step` | `5` | 使用率を丸める単位（%） |

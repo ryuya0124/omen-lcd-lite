@@ -41,6 +41,10 @@ func newRenderer(o options) (*renderer, error) {
 		return nil, err
 	}
 	r := &renderer{canvas: c, encoder: e, template: findTemplate(o.template), animate: o.period() <= 200*time.Millisecond, shown: noSensors(), smooth: noFacts()}
+	if r.animate {
+		// A change must end before the next reading starts another one.
+		c.fade = min(o.fade, o.sensorInterval-50*time.Millisecond)
+	}
 	if r.template.is(photo) {
 		if o.background != "" {
 			if err := c.loadBackground(o.background); err != nil {
@@ -98,7 +102,7 @@ func (r *renderer) frame(target *reading, now time.Time, force bool) ([]byte, er
 		return nil, nil
 	}
 	r.canvas.clear()
-	r.canvas.clock, r.canvas.smooth = now, r.animate
+	r.canvas.clock = now
 	r.template.draw(r.canvas, &v)
 	b := r.encoder.encode(r.out[r.next][:0], r.canvas.img)
 	r.out[r.next] = b

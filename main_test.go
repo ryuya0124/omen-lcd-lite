@@ -140,6 +140,26 @@ func TestNumbersChangeSmoothly(t *testing.T) {
 	}
 }
 
+func TestFadeOption(t *testing.T) {
+	count := func(args ...string) (n int) {
+		r := testRenderer(t, append([]string{"--template", "dual", "--fps", "60"}, args...)...)
+		now, s := time.Unix(1_800_000_000, 0), reading{sensors: sensors{50, 20, 40, 20}, facts: noFacts()}
+		_, _ = r.frame(&s, now, true)
+		s.cpuTemp = 51
+		r.shown.cpuTemp = 51 // leaves only the number to change
+		for i := range 90 {
+			if b, _ := r.frame(&s, now.Add(time.Duration(i+1)*time.Second/60), false); b != nil {
+				n++
+			}
+		}
+		return n
+	}
+	none, normal, slow := count("--fade", "0"), count(), count("--fade", "1s")
+	if none != 1 || normal < 20 || normal > 30 || slow < 50 || slow > 62 {
+		t.Errorf("pictures: none %d, normal %d, slow %d", none, normal, slow)
+	}
+}
+
 func TestFacts(t *testing.T) {
 	o, err := parseOptions("run", []string{"--config", os.DevNull, "--template", "system"})
 	if err != nil {
