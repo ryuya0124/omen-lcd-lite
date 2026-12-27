@@ -30,6 +30,8 @@ OutputBaseFilename=omen-lcd-lite-setup-{#AppVersion}
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
+SetupIconFile=..\ui\app.ico
+WizardSmallImageFile=wizard.bmp
 
 [Languages]
 Name: "ja"; MessagesFile: "compiler:Languages\Japanese.isl"
@@ -70,7 +72,7 @@ Source: "..\dist\app\{#Engine}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\app\*"; Excludes: "\{#Engine}"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{commonprograms}\OMEN LCD Lite"; Filename: "{app}\ui\{#Ui}"; WorkingDir: "{app}\ui"
+Name: "{commonprograms}\OMEN LCD Lite"; Filename: "{app}\ui\{#Ui}"; WorkingDir: "{app}\ui"; IconFilename: "{app}\ui\app.ico"
 
 [Run]
 Filename: "{app}\ui\{#Ui}"; Description: "{cm:OpenSettings}"; Flags: postinstall nowait skipifsilent runasoriginaluser

@@ -34,6 +34,7 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
         var scale = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0;
         AppWindow.Resize(new SizeInt32((int)(1140 * scale), (int)(800 * scale)));
+        AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "app.ico"));
         AppWindow.TitleBar.PreferredTheme = Microsoft.UI.Windowing.TitleBarTheme.UseDefaultAppMode;
 
         RateBox.ItemsSource = new List<Choice>

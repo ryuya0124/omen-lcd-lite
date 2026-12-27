@@ -13,6 +13,7 @@ $app = "$env:ProgramFiles\omen-lcd-lite"
 $data = "$env:ProgramData\omen-lcd-lite"
 $config = "$env:APPDATA\omen-lcd-lite"
 $link = "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\OMEN LCD Lite.lnk"
+Add-Type -Namespace Win -Name Shell -MemberDefinition '[DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern uint ExtractIconEx(string file, int index, IntPtr[] large, IntPtr[] small, uint count);'
 $script:failed = 0
 function Check([string]$what, [bool]$ok) {
     if (-not $ok) { $script:failed++ }
@@ -68,6 +69,10 @@ $writers = (Get-Acl $data).Access | Where-Object { $_.FileSystemRights -match 'W
 Check 'shared data is protected' (-not $writers)
 Check 'listed in installed apps' ((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*').DisplayName -contains 'OMEN LCD Lite')
 Check 'shortcut' (Test-Path $link)
+Check 'icon of the shortcut' ((New-Object -ComObject WScript.Shell).CreateShortcut($link).IconLocation -eq "$app\ui\app.ico,0" -and (Test-Path "$app\ui\app.ico"))
+foreach ($f in $Setup, "$app\omen-lcd-lite.exe", "$app\ui\OmenLcdLite.Settings.exe") {
+    Check "icon in $(Split-Path $f -Leaf)" ([Win.Shell]::ExtractIconEx($f, -1, $null, $null, 0) -ge 1)
+}
 $engine = Start-Process "$app\omen-lcd-lite.exe" run -PassThru
 $null = $engine.Handle
 $touched = $false
@@ -78,7 +83,9 @@ Check 'no engine left' (Wait-Until { -not (Get-Process omen-lcd-lite -ErrorActio
 Get-Content "$data\status.txt", "$env:LOCALAPPDATA\omen-lcd-lite\status.txt" -ErrorAction SilentlyContinue
 Check 'licences included' (@(Get-ChildItem "$app\licenses").Count -eq 4 -and (Test-Path "$app\THIRD-PARTY-NOTICES.txt"))
 $null = New-Item -ItemType Directory $config -Force
-'{"template": "omen-list", "variant": 3}' | Set-Content "$config\config.json"
+'{"template": "terminal", "variant": 3}' | Set-Content "$config\config.json"
+# Large enough for the whole window, where the PC allows it.
+if (Get-Command Set-DisplayResolution -ErrorAction SilentlyContinue) { try { Set-DisplayResolution -Width 1600 -Height 1200 -Force } catch { "$_" } }
 $ui = Start-Process "$app\ui\OmenLcdLite.Settings.exe" -PassThru
 Check 'settings window opens' (Wait-Until { $ui.Refresh(); -not $ui.HasExited -and $ui.MainWindowHandle -ne 0 })
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
@@ -90,15 +97,16 @@ Check 'colors of the template offered' (Wait-Until { Find-Element 'VariantBox' }
 Check 'choice of cores offered' ([bool](Find-Element 'CoreBox'))
 Check 'general colors hidden' (-not (Find-Element 'ColorBox'))
 Start-Sleep 8 # previews
-$screen = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+$screen = $auto::FromHandle($ui.MainWindowHandle).Current.BoundingRectangle
+"window: $screen"
 $shot = [Drawing.Bitmap]::new($screen.Width, $screen.Height)
-[Drawing.Graphics]::FromImage($shot).CopyFromScreen(0, 0, 0, 0, $shot.Size)
+[Drawing.Graphics]::FromImage($shot).CopyFromScreen([int]$screen.X, [int]$screen.Y, 0, 0, $shot.Size)
 $shot.Save("$env:RUNNER_TEMP\settings.png")
 $list = (Find-Element 'VariantBox').GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
 $list.Expand(); Start-Sleep 1
-$entry = $auto::RootElement.FindAll('Descendants', [Windows.Automation.PropertyCondition]::new($auto::NameProperty, 'グレー')) | Select-Object -First 1
+$entry = $auto::RootElement.FindAll('Descendants', [Windows.Automation.PropertyCondition]::new($auto::NameProperty, 'ホワイト')) | Select-Object -First 1
 if ($entry) { $entry.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select() }
-Check 'chosen color saved' (Wait-Until { (Get-Content "$config\config.json" -Raw | ConvertFrom-Json).variant -eq 2 })
+Check 'chosen color saved' (Wait-Until { (Get-Content "$config\config.json" -Raw | ConvertFrom-Json).variant -eq 4 })
 
 '== update while everything is running'
 $null = New-Item -ItemType Directory $config -Force

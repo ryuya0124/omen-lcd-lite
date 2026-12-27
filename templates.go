@@ -16,6 +16,7 @@ const (
 	usesSeconds
 	usesHistory
 	usesCores
+	usesTop  // the busiest programs
 	animated // moves all the time when the rate allows it
 	photo    // draws on the picture of the user
 
@@ -37,6 +38,7 @@ type view struct {
 	facts, smooth facts // smooth ones follow slowly
 	cores         [maxCores]uint8
 	threads       int
+	top           [topCount]process
 	history       *history
 
 	variant int // of the colors, from 0
@@ -89,7 +91,7 @@ var (
 	diskFacts = factMask(factDisk, factDiskFree, factDiskTotal)
 )
 
-var templates = slices.Concat(ownTemplates, omenTemplates)
+var templates = slices.Concat(ownTemplates, gearTemplates, omenTemplates)
 
 var ownTemplates = []template{
 	{"dual", simple, "CPU / GPU", "温度と使用率を左右に並べる標準表示", usesBoth, 0, drawDual},
@@ -231,6 +233,9 @@ func (t *template) view(r *renderer, now *reading, at time.Time) (v view) {
 	}
 	if t.is(usesCores) {
 		v.cores, v.threads = now.cores, now.threads
+	}
+	if t.is(usesTop) {
+		v.top = now.top
 	}
 	if t.is(usesHistory) {
 		v.history = now.history

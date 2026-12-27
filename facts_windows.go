@@ -42,7 +42,10 @@ type factReader struct {
 	adapter uint32
 	in, out uint64
 	netAt   time.Time
+	coresAt time.Time
 	last    []coreTimes
+	more    moreFacts
+	top     topReader
 }
 
 func (r *factReader) wants(list ...fact) bool {
@@ -76,8 +79,9 @@ func (r *factReader) read(now time.Time, gpu uintptr, nvml bool, out *reading) {
 	}
 	if nvml {
 		r.gpuFacts(gpu, f)
+		r.moreGPU(gpu, f)
 	}
-	if r.wants(factDown, factUp) {
+	if r.wants(factDown, factUp, factReceived, factSent, factLinkSpeed) {
 		r.network(now, slow, f)
 	}
 	if r.wants(factDisk, factDiskFree, factDiskTotal) {
@@ -118,9 +122,11 @@ func (r *factReader) read(now time.Time, gpu uintptr, nvml bool, out *reading) {
 			f[factProcesses], f[factThreads] = float64(p.processes), float64(p.threads)
 		}
 	}
-	if r.cores {
-		r.coreLoads(out)
+	if r.cores || r.wants(factInterrupts, factKernel) {
+		r.coreLoads(now, out)
 	}
+	r.more.read(r, now, slow, f)
+	r.top.read(now, out)
 }
 
 func (r *factReader) gpuFacts(gpu uintptr, f *facts) {
@@ -184,13 +190,14 @@ func (r *factReader) network(now time.Time, slow bool, f *facts) {
 	if windows.GetIfEntry2Ex(windows.MibIfEntryNormal, &row) != nil {
 		return
 	}
+	f[factReceived], f[factSent], f[factLinkSpeed] = float64(row.InOctets), float64(row.OutOctets), float64(row.ReceiveLinkSpeed)
 	if s := now.Sub(r.netAt).Seconds(); !r.netAt.IsZero() && s > 0 && row.InOctets >= r.in && row.OutOctets >= r.out {
 		f[factDown], f[factUp] = math.Round(float64(row.InOctets-r.in)/s), math.Round(float64(row.OutOctets-r.out)/s)
 	}
 	r.in, r.out, r.netAt = row.InOctets, row.OutOctets, now
 }
 
-func (r *factReader) coreLoads(out *reading) {
+func (r *factReader) coreLoads(now time.Time, out *reading) {
 	n := min(runtime.NumCPU(), maxCores)
 	next := make([]coreTimes, n)
 	size := uint32(n) * uint32(unsafe.Sizeof(coreTimes{}))
@@ -199,6 +206,20 @@ func (r *factReader) coreLoads(out *reading) {
 	}
 	if r.last != nil {
 		out.threads = n
+		var all, quiet int64
+		var interrupts uint32
+		for i := range n {
+			a, b := r.last[i], next[i]
+			all += b.kernel + b.user - a.kernel - a.user
+			quiet += b.dpc + b.isr - a.dpc - a.isr
+			interrupts += b.interrupts - a.interrupts
+		}
+		if all > 0 {
+			out.facts[factKernel] = round1(100 * float64(quiet) / float64(all))
+		}
+		if s := now.Sub(r.coresAt).Seconds(); s > 0 {
+			out.facts[factInterrupts] = math.Round(float64(interrupts) / s)
+		}
 		for i := range n {
 			a, b := r.last[i], next[i]
 			if all := b.kernel + b.user - a.kernel - a.user; all > 0 { // kernel includes idle
@@ -206,5 +227,5 @@ func (r *factReader) coreLoads(out *reading) {
 			}
 		}
 	}
-	r.last = next
+	r.last, r.coresAt = next, now
 }

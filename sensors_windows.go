@@ -35,6 +35,7 @@ func newSensorReader(o options, afterburner bool) *sensorReader {
 	r := &sensorReader{}
 	if t := findTemplate(o.template); t != nil {
 		r.facts.wanted, r.facts.cores = t.facts, t.is(usesCores)
+		r.facts.top.wanted = t.is(usesTop)
 	}
 	r.cpuLoad() // the first call only sets the baseline
 	if nvmlInit.Find() == nil {
@@ -53,6 +54,7 @@ func newSensorReader(o options, afterburner bool) *sensorReader {
 }
 
 func (r *sensorReader) close() {
+	r.facts.close()
 	if r.feed != nil {
 		r.feed.close()
 	}

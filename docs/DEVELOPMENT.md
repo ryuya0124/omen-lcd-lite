@@ -16,9 +16,12 @@ Go 1.27以降、設定画面には .NET 11 SDK、セットアップの作成に�
 ```powershell
 go vet ./...; go test ./...
 go build -trimpath -ldflags "-s -w -H=windowsgui" -o omen-lcd-lite.exe .
+go run ./cmd/icon   # アイコンを描き直すときだけ
 dotnet build ui\OmenLcdLite.Settings.csproj -c Release -p:UseSharedCompilation=false
 .\scripts\Build-Installer.ps1 -Version 1.0.0
 ```
+
+アイコンは `cmd/icon` が描き、`ui/app.ico`、`installer/wizard.bmp`、`docs/icon.png` に書きます。本体に入れる `rsrc_windows_amd64.syso` は、`go run github.com/akavel/rsrc@v0.10.2 -ico ui/app.ico -arch amd64 -o rsrc_windows_amd64.syso` で作り直します。
 
 テストは実機に触れません。`v1.0.0` のようなタグをpushすると、GitHub Actionsがセットアップを作り、まっさらなWindowsでインストール、更新、アンインストールを試してから公開します。
 
@@ -51,7 +54,7 @@ dotnet build ui\OmenLcdLite.Settings.csproj -c Release -p:UseSharedCompilation=f
 | オプション | 既定値 | 内容 |
 |---|---|---|
 | `template` | `dual` | 表示の種類 |
-| `variant` | `1` | 「純正風」のテンプレートの色違い（1から） |
+| `variant` | `1` | 色違いのあるテンプレート（「純正風」、`terminal`、`sonar`）の色（1から） |
 | `colors` | `ember` | 配色。`ember`、`aurora`、`omen`、`gold`、`mono` |
 | `background` | なし | 「画像」のテンプレートの背景（PNG/JPEG、8192ピクセルまで）。読めないときは標準の背景 |
 | `fps` | `60` | 毎秒の更新回数（5〜60）。`0` は `interval` を使う |
@@ -96,7 +99,7 @@ Windows 11では、`suspend` 中に本ツールが強制終了されてもヘル
 
 ## テンプレートの追加
 
-[HANDOFF の11章](HANDOFF.md) を見てください。「純正風」は `draw_omen.go`、その字体は `square.go`（線で描く自前の字体）です。HPのロゴ、画像、フォントは入れないでください。
+[HANDOFF の11章](HANDOFF.md) を見てください。「イカつい計器」は `draw_gear.go` と `draw_gear2.go`、「純正風」は `draw_omen.go`、その字体は `square.go`（線で描く自前の字体）です。HPのロゴ、画像、フォントは入れないでください。
 
 ## 安全のための設計
 

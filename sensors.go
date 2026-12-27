@@ -48,6 +48,33 @@ const (
 	factUptime // minutes
 	factProcesses
 	factThreads
+	factCPUClock // MHz
+	factCommit   // GB, like the next two
+	factCommitLimit
+	factCached
+	factHandles
+	factSwitches // per second, like the next two
+	factCalls
+	factInterrupts
+	factKernel // percent of the CPU time in interrupts and DPCs
+	factRead   // system drive, bytes per second
+	factWrite
+	factIOPS
+	factBusy // percent
+	factQueue
+	factDiskTemp
+	factMemClock // GPU, MHz
+	factVideoClock
+	factPState
+	factLinkGen // PCI Express
+	factLinkWidth
+	factEncoder // percent
+	factDecoder
+	factMemLoad
+	factThrottle // reasons of NVML
+	factReceived // bytes since the start of Windows
+	factSent
+	factLinkSpeed // bits per second
 	factCount
 )
 
@@ -67,8 +94,19 @@ func noFacts() (f facts) {
 // moment is one point of the history. Loads and temperatures are 0-100.
 type moment struct {
 	load, temp [2]uint8
-	net        [2]float32
+	net, disk  [2]float32
+	more       [4]uint8 // RAM, VRAM, power, busy drive, in percent
+	cores      [maxCores]uint8
 }
+
+// process is one of the busiest programs.
+type process struct {
+	name   string
+	cpu    float64 // percent of one thread
+	memory float64 // GB
+}
+
+const topCount = 6
 
 type history [historySize]moment
 
@@ -78,7 +116,8 @@ type reading struct {
 	facts   facts
 	cores   [maxCores]uint8 // load in percent
 	threads int             // used entries of cores
-	history *history        // replaced by every new reading
+	top     [topCount]process
+	history *history // replaced by every new reading
 }
 
 // push appends the reading to a copy of its history.
@@ -91,6 +130,9 @@ func (r *reading) push() {
 	h[historySize-1] = moment{
 		[2]uint8{percent(r.cpuLoad), percent(r.gpuLoad)}, [2]uint8{percent(r.cpuTemp), percent(r.gpuTemp)},
 		[2]float32{float32(max(r.facts[factDown], 0)), float32(max(r.facts[factUp], 0))},
+		[2]float32{float32(max(r.facts[factRead], 0)), float32(max(r.facts[factWrite], 0))},
+		[4]uint8{percent(r.facts[factRAM]), percent(r.facts[factVRAM]), percent(100 * r.facts[factPower] / max(r.facts[factPowerLimit], 1)), percent(r.facts[factBusy])},
+		r.cores,
 	}
 	r.history = h
 }

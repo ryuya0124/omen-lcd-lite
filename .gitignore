@@ -1,7 +1,6 @@
 *.exe
 *.dll
 *.jpg
-*.syso
 status.txt
 bin/
 obj/

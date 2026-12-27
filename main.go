@@ -213,7 +213,11 @@ func demoReading() reading {
 		factRAM: 46, factRAMUsed: 14.7, factRAMTotal: 32, factVRAM: 58, factVRAMUsed: 9.3, factVRAMTotal: 16,
 		factPower: 214, factPowerLimit: 360, factClock: 2610, factFan: 42, factFanRPM: 1500, factDriveC: 63, factDriveD: 48, factDriveE: 31, factDriveF: -1, factDown: 12.4e6, factUp: 1.8e6,
 		factDisk: 63, factDiskFree: 689, factDiskTotal: 1863, factUptime: 324, factProcesses: 286, factThreads: 4310,
+		factCPUClock: 5210, factCommit: 24.6, factCommitLimit: 41, factCached: 9.8, factHandles: 148200, factSwitches: 41200, factCalls: 312000, factInterrupts: 18400,
+		factKernel: 2.4, factRead: 48.2e6, factWrite: 12.6e6, factIOPS: 1840, factBusy: 21, factQueue: 2, factDiskTemp: 46, factMemClock: 15001, factVideoClock: 2280,
+		factPState: 0, factLinkGen: 5, factLinkWidth: 16, factEncoder: 12, factDecoder: 4, factMemLoad: 38, factThrottle: 0, factReceived: 18.4e9, factSent: 2.1e9, factLinkSpeed: 2.5e9,
 	}
+	r.top = [topCount]process{{"game.exe", 412, 9.8}, {"dwm.exe", 38, 0.3}, {"browser.exe", 21, 2.4}, {"voicechat.exe", 14, 0.6}, {"System", 9, 0.1}, {"music.exe", 4, 0.2}}
 	h := new(history)
 	for i := range h {
 		x := float64(i)
@@ -221,6 +225,12 @@ func demoReading() reading {
 			[2]uint8{uint8(35 + 15*math.Sin(x/7)), uint8(60 + 20*math.Sin(x/11+1))},
 			[2]uint8{uint8(58 + 8*math.Sin(x/9)), uint8(44 + 5*math.Sin(x/14))},
 			[2]float32{float32(8e6 + 6e6*math.Sin(x/6)*math.Sin(x/17)), float32(1.2e6 + 0.9e6*math.Sin(x/8))},
+			[2]float32{float32(max(0, 9e7*math.Sin(x/5)*math.Sin(x/13))), float32(max(0, 4e7*math.Sin(x/7+2)))},
+			[4]uint8{uint8(44 + i/40), uint8(56 + 3*math.Sin(x/12)), uint8(58 + 16*math.Sin(x/10)), uint8(max(0, 50*math.Sin(x/5)*math.Sin(x/13)))},
+			[maxCores]uint8{},
+		}
+		for k := range r.threads {
+			h[i].cores[k] = uint8(20 + 70*rnd(k, 5)*(0.7+0.3*math.Sin(x/6+float64(k))))
 		}
 	}
 	r.history = h

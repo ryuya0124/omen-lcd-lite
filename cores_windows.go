@@ -94,40 +94,19 @@ type threadInfo struct {
 func (w *audioWatch) scan() {
 	w.close()
 	w.scans++
-	var b []uint64
-	size := uint32(1 << 20)
-	for range 5 {
-		b = make([]uint64, size/8+1)
-		err := windows.NtQuerySystemInformation(windows.SystemProcessInformation, unsafe.Pointer(&b[0]), uint32(len(b)*8), &size)
-		if err == nil {
-			break
-		}
-		if err != windows.STATUS_INFO_LENGTH_MISMATCH {
+	eachProcessInfo(nil, func(p *windows.SYSTEM_PROCESS_INFORMATION) {
+		if p.ImageName.Buffer == nil || !w.names[strings.ToLower(p.ImageName.String())] {
 			return
 		}
-		size += 1 << 17 // new threads may appear meanwhile
-		b = nil
-	}
-	if b == nil {
-		return
-	}
-	for at := unsafe.Pointer(&b[0]); ; {
-		p := (*windows.SYSTEM_PROCESS_INFORMATION)(at)
-		if p.ImageName.Buffer != nil && w.names[strings.ToLower(p.ImageName.String())] {
-			for _, t := range unsafe.Slice((*threadInfo)(unsafe.Add(at, unsafe.Sizeof(*p))), p.NumberOfThreads) {
-				if t.base < realtime {
-					continue
-				}
-				if h, err := windows.OpenThread(windows.THREAD_QUERY_LIMITED_INFORMATION, false, uint32(t.tid)); err == nil {
-					w.threads = append(w.threads, h)
-				}
+		for _, t := range unsafe.Slice((*threadInfo)(unsafe.Add(unsafe.Pointer(p), unsafe.Sizeof(*p))), p.NumberOfThreads) {
+			if t.base < realtime {
+				continue
+			}
+			if h, err := windows.OpenThread(windows.THREAD_QUERY_LIMITED_INFORMATION, false, uint32(t.tid)); err == nil {
+				w.threads = append(w.threads, h)
 			}
 		}
-		if p.NextEntryOffset == 0 {
-			return
-		}
-		at = unsafe.Add(at, p.NextEntryOffset)
-	}
+	})
 }
 
 // pickCore is the quiet core away from the audio. When the audio is on every

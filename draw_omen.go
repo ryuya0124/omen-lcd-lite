@@ -88,6 +88,8 @@ var variants = func() map[string][]string {
 	set("ピンク / ブルー|シアン / レッド|オレンジ / ライム|ブルー / グリーン|ピンク / イエロー|レッド", "temp")
 	set("ライム|ブルー|イエロー|ライム（点線）|ブルー（点線）|イエロー（点線）", "board-gpu", "board-cpu", "board-date-gpu", "board-date-cpu")
 	set("溶岩|森|石|氷", "tunnel")
+	m["terminal"] = strings.Split("グリーン|アンバー|ブルー|ホワイト", "|")
+	m["sonar"] = m["terminal"]
 	return m
 }()
 

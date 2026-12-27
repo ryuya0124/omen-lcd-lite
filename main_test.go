@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -57,7 +58,8 @@ func TestTemplates(t *testing.T) {
 	for i := range len(templates) + 80 { // the rest are the other colors
 		tpl, variant := templates[i%len(templates)], "1"
 		if i >= len(templates) {
-			tpl, variant = omenTemplates[i%len(omenTemplates)], strconv.Itoa(2+i%7)
+			more := slices.DeleteFunc(slices.Clone(templates), func(t template) bool { return variants[t.ID] == nil })
+			tpl, variant = more[i%len(more)], strconv.Itoa(2+i%7)
 		}
 		r := testRenderer(t, "--template", tpl.ID, "--fps", "0", "--variant", variant)
 		full := demoReading()
@@ -183,6 +185,22 @@ func TestFacts(t *testing.T) {
 	}
 	if r.facts[factPower] != -1 {
 		t.Error("read a value that the template does not show")
+	}
+	o.template = "telemetry"
+	r = sample(o, false)
+	for _, f := range []fact{factCPUClock, factCommit, factHandles, factThreads} {
+		if r.facts[f] <= 0 {
+			t.Errorf("fact %d: %v", f, r.facts[f])
+		}
+	}
+	for _, f := range []fact{factSwitches, factCalls, factInterrupts, factKernel, factWrite} {
+		if r.facts[f] < 0 {
+			t.Errorf("fact %d is missing", f)
+		}
+	}
+	o.template = "processes"
+	if r = sample(o, false); r.top[0].name == "" || r.top[0].cpu < r.top[1].cpu {
+		t.Error("no list of programs")
 	}
 	o.template = "cores"
 	if r = sample(o, false); r.threads == 0 {
