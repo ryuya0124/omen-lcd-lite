@@ -36,7 +36,7 @@ func feeling(v *view) mood {
 func (c *canvas) notes(v *view, y int, col rgba) {
 	c.unit = col
 	for i, s := range c.sides(v) {
-		x := 160 + 160*i
+		x := 158 + 164*i
 		big, small, heat := s.headline()
 		if heat == white {
 			heat = col
@@ -46,13 +46,20 @@ func (c *canvas) notes(v *view, y int, col rgba) {
 				heat = rgb(255, 136, 136)
 			}
 		}
-		c.text(x, y-42, 20, comic, col, s.name)
+		c.text(x, y-44, 28, comic, col, s.name)
 		if small == "" {
-			c.value(x, y, 42, comic, heat, big)
+			c.value(x, y, 54, comic, heat, big)
 			continue
 		}
-		c.value(x-32, y, 40, comic, heat, big)
-		c.value(x+40, y-2, 26, comic, col, small)
+		size := 52
+		n, m := c.width(size, comic, big), c.width(size*7/10, comic, small)
+		const gap = 9
+		for n+m+gap > 158 {
+			size--
+			n, m = c.width(size, comic, big), c.width(size*7/10, comic, small)
+		}
+		c.value(x-(m+gap)/2, y, size, comic, heat, big)
+		c.value(x+(n+gap)/2, y, size*7/10, comic, col, small)
 	}
 }
 
@@ -266,7 +273,7 @@ func drawCatClock(c *canvas, v *view) {
 	c.wash(rgb(226, 222, 255), rgb(255, 214, 226))
 	cat.draw(c, v, 240, 164, 0.74)
 	c.liveText(240, 370, 104, comic, ink, v.clock)
-	c.liveText(240, 416, 28, comic, ink, v.date)
+	c.liveText(240, 418, 34, comic, ink, v.date)
 }
 
 func drawGhost(c *canvas, v *view) {
@@ -344,7 +351,7 @@ func drawHearts(c *canvas, v *view) {
 		c.fillBelow(x, 212, size, s.part(), v.t, s.col)
 		c.at(x-0.52*size, 212-0.42*size, 1, -36).oval(0, 0, 14, 8).fill(fade(white, 0.7))
 		c.unit = ink
-		c.value(int(x), 218, 42, comic, ink, orDash(s.load))
+		c.value(int(x), 222, 52, comic, ink, orDash(s.load))
 	}
 	c.notes(v, 400, ink)
 }
@@ -435,7 +442,7 @@ func drawAquarium(c *canvas, v *view) {
 		p.oval(0, 0, 42, 25).fill(s.col).oval(4, 9, 28, 12).fill(mix(s.col, white, 0.45))
 		p.circle(20, -5, 7).fill(white).circle(22, -5, 4).fill(ink).oval(14, 8, 6, 4).fill(blush)
 	}
-	c.round(76, 342, 328, 82, 34, rgb(255, 255, 255))
+	c.round(72, 338, 336, 88, 36, rgb(255, 255, 255))
 	c.notes(v, 412, ink)
 }
 
@@ -465,9 +472,9 @@ func drawSakura(c *canvas, v *view) {
 			col = rgb(224, 48, 48)
 		}
 		c.unit = ink
-		c.text(x, 232, 20, comic, ink, s.name)
-		c.value(x, 280, 46, comic, col, big)
-		c.value(x, 310, 24, comic, ink, small)
+		c.text(x, 228, 26, comic, ink, s.name)
+		c.value(x, 278, 56, comic, col, big)
+		c.value(x, 312, 34, comic, ink, small)
 	}
 }
 
@@ -605,9 +612,11 @@ func drawPastel(c *canvas, v *view) {
 	names := []string{"CPU", "GPU"}
 	c.unit = ink
 	for i := range 2 {
-		x := 150 + 180*i
-		c.text(x, 360, 20, comic, ink, names[i])
-		c.value(x-30, 402, 36, comic, scale(bands[2*i].col, 62, 100), orDash([]string{v.cpuTemp, v.gpuTemp}[i]))
-		c.value(x+42, 402, 30, comic, scale(bands[2*i+1].col, 62, 100), orDash([]string{v.cpuLoad, v.gpuLoad}[i]))
+		x := 144 + 192*i
+		c.text(x, 354, 28, comic, ink, names[i])
+		value := orDash([]string{v.cpuTemp, v.gpuTemp}[i])
+		c.value(x-40, 396, c.fit(44, 88, comic, value), comic, scale(bands[2*i].col, 62, 100), value)
+		value = orDash([]string{v.cpuLoad, v.gpuLoad}[i])
+		c.value(x+42, 396, c.fit(36, 72, comic, value), comic, scale(bands[2*i+1].col, 62, 100), value)
 	}
 }

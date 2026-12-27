@@ -10,6 +10,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strings"
 
 	xdraw "golang.org/x/image/draw"
 	"golang.org/x/image/font"
@@ -232,7 +233,7 @@ func (c *canvas) value(x, y, size int, w weight, col rgba, s string) {
 	n := c.measure(w, size, digits)
 	switch unit {
 	case "%":
-		small := max(size*11/20, 18)
+		small := max(size*11/20, 22)
 		left := x - (n+c.measure(regular, small, unit)+size/20)/2
 		c.live(spot{x, y, size, 0}, left, y, size, w, col, digits)
 		c.live(spot{x, y, size, 1}, left+n+size/20, y, small, regular, c.unit, unit)
@@ -241,6 +242,30 @@ func (c *canvas) value(x, y, size int, w weight, col rgba, s string) {
 		c.live(spot{x, y, size, 2}, x-n/2+n+size/40, y-size*26/100, size*64/100, regular, c.unit, unit)
 	}
 }
+
+// width is the space that value needs.
+func (c *canvas) width(size int, w weight, s string) int {
+	if n := len(s) - 1; n > 0 && s[n] == '%' {
+		return c.measure(w, size, s[:n]) + size/20 + c.measure(regular, max(size*11/20, 22), "%")
+	}
+	n := strings.TrimSuffix(s, "°")
+	if n == s {
+		return c.measure(w, size, s)
+	}
+	// The sign hangs over on the right only.
+	return c.measure(w, size, n) + 2*c.measure(regular, size*64/100, "°")
+}
+
+// fit makes a value smaller when the room is too narrow for it.
+func (c *canvas) fit(size, room int, w weight, s string) int {
+	for size > smallText && c.width(size, w, s) > room {
+		size--
+	}
+	return size
+}
+
+// smallText is the smallest size that is easy to read on the LCD.
+const smallText = 22
 
 func blend(d []uint8, col rgba, a uint32) {
 	d = d[:3:3]

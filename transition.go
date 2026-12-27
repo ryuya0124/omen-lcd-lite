@@ -83,6 +83,9 @@ func layout(f font.Face, x int, s string) (out []letter) {
 // live draws a text that changes, from left with its baseline at y. Letters
 // that stay glide to their new place; the others roll over and fade.
 func (c *canvas) live(k spot, left, y, size int, w weight, col rgba, s string) {
+	if c.watch != nil {
+		c.watch(left, y, size, w, s)
+	}
 	f := c.face(w, size)
 	t := c.texts[k]
 	switch {

@@ -410,6 +410,9 @@ func (c *canvas) glyph(f font.Face, size int, r rune, x fixed.Int26_6) (*glyph, 
 
 // textAt draws s from x with its baseline at y.
 func (c *canvas) textAt(x, y, size int, w weight, col rgba, s string) {
+	if c.watch != nil {
+		c.watch(x, y, size, w, s)
+	}
 	f := c.face(w, size)
 	for _, l := range layout(f, x, s) {
 		c.letter(f, size, l.r, l.x, y, col, 255)
@@ -431,6 +434,7 @@ func (c *canvas) letter(f font.Face, size int, r rune, x fixed.Int26_6, y int, c
 }
 
 type surface struct {
+	watch  func(x, y, size int, w weight, s string) // for tests: sees every text
 	raster vector.Rasterizer
 	shared pen
 	glyphs map[glyphKey]*glyph

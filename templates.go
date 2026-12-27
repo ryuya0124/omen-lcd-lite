@@ -89,6 +89,10 @@ var (
 	vramFacts = factMask(factVRAM, factVRAMUsed, factVRAMTotal)
 	netFacts  = factMask(factDown, factUp)
 	diskFacts = factMask(factDisk, factDiskFree, factDiskTotal)
+
+	// gauged facts move gauges, which follow slowly. The others change at once,
+	// so that they cause a single new picture.
+	gauged = driveFacts | factMask(factRAM, factRAMUsed, factVRAM, factVRAMUsed, factPower, factClock, factFan, factDisk, factCPUClock, factCommit, factBusy, factMemLoad)
 )
 
 var templates = slices.Concat(ownTemplates, gearTemplates, omenTemplates)
@@ -228,7 +232,10 @@ func (t *template) view(r *renderer, now *reading, at time.Time) (v view) {
 	v.facts, v.smooth = noFacts(), noFacts()
 	for i := range factCount {
 		if t.facts&(1<<i) != 0 {
-			v.facts[i], v.smooth[i] = now.facts[i], r.smooth[i]
+			v.facts[i], v.smooth[i] = now.facts[i], now.facts[i]
+			if gauged&(1<<i) != 0 {
+				v.smooth[i] = r.smooth[i]
+			}
 		}
 	}
 	if t.is(usesCores) {
@@ -294,9 +301,9 @@ func drawDual(c *canvas, v *view) {
 	for i, s := range c.sides(v) {
 		x := 132 + 216*i
 		big, small, col := s.headline()
-		c.text(x, 146, 30, bold, s.col, s.name)
+		c.text(x, 144, 38, bold, s.col, s.name)
 		c.value(x, 248, 104, bold, col, big)
-		c.value(x, 300, 40, regular, white, small)
+		c.value(x, 306, 52, regular, white, small)
 		c.bar(x-70, 322, 140, 14, s.loadLevel, s.col)
 	}
 }
@@ -305,7 +312,7 @@ func drawRings(c *canvas, v *view) {
 	for i, s := range c.sides(v) {
 		c.ring(ringKey{240, 240, 221 - 33*i, 24, 0, 360}, s.loadLevel, s.col)
 		big, _, col := s.headline()
-		c.text(240, 148+216*i, 26, bold, s.col, s.name)
+		c.text(240, 150+216*i, 34, bold, s.col, s.name)
 		c.value(240, 226+94*i, 84, bold, col, big)
 	}
 }
@@ -316,9 +323,9 @@ func drawTicks(c *canvas, v *view) {
 		c.ticks(ringKey{240, 240, 228, 30, 180 - 14*sign, -152 * sign}, 28, s.loadLevel, s.col)
 		x := 240 + 82*sign
 		big, small, col := s.headline()
-		c.text(x, 176, 26, bold, s.col, s.name)
-		c.value(x, 260, 84, bold, col, big)
-		c.value(x, 308, 34, regular, white, small)
+		c.text(x, 170, 34, bold, s.col, s.name)
+		c.value(x, 260, c.fit(94, 158, bold, big), bold, col, big)
+		c.value(x, 314, 48, regular, white, small)
 	}
 }
 
@@ -327,9 +334,9 @@ func drawGauges(c *canvas, v *view) {
 		x := 126 + 228*i
 		big, small, col := s.headline()
 		c.ring(ringKey{x, 240, 94, 20, 225, 270}, s.loadLevel, s.col)
-		c.value(x, 256, 64, bold, col, big)
-		c.value(x, 292, 28, regular, white, small)
-		c.text(x, 336, 26, bold, s.col, s.name)
+		c.value(x, 254, c.fit(74, 150, bold, big), bold, col, big)
+		c.value(x, 296, 38, regular, white, small)
+		c.text(x, 342, 36, bold, s.col, s.name)
 	}
 }
 
@@ -349,14 +356,14 @@ func drawTemperature(c *canvas, v *view) {
 	for i, s := range c.sides(v) {
 		sign := 2*i - 1
 		c.ring(ringKey{240, 240, 224, 18, 180 - 38*sign, -104 * sign}, s.tempLevel, s.col)
-		c.text(240, 88+330*i, 28, bold, s.col, s.name)
+		c.text(240, 90+330*i, 34, bold, s.col, s.name)
 		c.value(240, 210+154*i, 134, bold, s.heat(), orDash(s.temp))
 	}
 }
 
 func drawUsage(c *canvas, v *view) {
 	for i, s := range c.sides(v) {
-		c.text(240, 86+332*i, 28, bold, s.col, s.name)
+		c.text(240, 88+332*i, 34, bold, s.col, s.name)
 		c.value(240, 186+188*i, 112, bold, white, orDash(s.load))
 		c.bar(90, 208+44*i, 300, 20, s.loadLevel, s.col)
 	}
@@ -365,13 +372,13 @@ func drawUsage(c *canvas, v *view) {
 func drawBars(c *canvas, v *view) {
 	for i, s := range c.sides(v) {
 		x := 144 + 192*i
-		c.value(x-40, 122, 32, bold, s.heat(), orDash(s.temp))
-		c.value(x+40, 122, 32, bold, white, orDash(s.load))
+		c.value(x-42, 124, c.fit(40, 82, bold, orDash(s.temp)), bold, s.heat(), orDash(s.temp))
+		c.value(x+42, 124, c.fit(40, 82, bold, orDash(s.load)), bold, white, orDash(s.load))
 		c.column(x-62, 140, 44, 206, s.tempLevel, scale(s.col, 6, 10))
 		c.column(x+18, 140, 44, 206, s.loadLevel, s.col)
-		c.text(x-40, 372, 18, regular, gray, "TEMP")
-		c.text(x+40, 372, 18, regular, gray, "LOAD")
-		c.text(x, 412, 28, bold, s.col, s.name)
+		c.text(x-40, 372, 24, regular, gray, "TEMP")
+		c.text(x+40, 372, 24, regular, gray, "LOAD")
+		c.text(x, 412, 34, bold, s.col, s.name)
 	}
 }
 
@@ -384,8 +391,8 @@ func drawGraph(c *canvas, v *view) {
 		if v.history != nil {
 			c.plot(x, y, w, h, func(k int) uint8 { return v.history[k].load[i] }, historySize, s.col)
 		}
-		c.text(180+120*i, 84+332*i, 28, bold, s.col, s.name)
-		c.value(180+120*i+[2]int{76, -76}[i], 84+332*i, 34, bold, white, orDash(s.load))
+		c.text(172+136*i, 84+334*i, 34, bold, s.col, s.name)
+		c.value(172+136*i+[2]int{88, -88}[i], 84+334*i, 40, bold, white, orDash(s.load))
 	}
 }
 
@@ -402,31 +409,31 @@ func drawClock(c *canvas, v *view) {
 		c.line(x, y, x, y, size, col)
 	}
 	c.liveText(240, 276, 144, light, white, v.clock)
-	c.liveText(240, 336, 36, regular, gray, v.date)
+	c.liveText(240, 340, 42, regular, gray, v.date)
 }
 
 func drawClockStats(c *canvas, v *view) {
 	c.liveText(240, 190, 130, light, white, v.clock)
-	c.liveText(240, 234, 30, regular, gray, v.date)
+	c.liveText(240, 236, 36, regular, gray, v.date)
 	c.rect(120, 262, 240, 2, dim)
 	for i, s := range c.sides(v) {
 		x := 152 + 176*i
 		big, small, col := s.headline()
-		c.text(x, 304, 24, bold, s.col, s.name)
-		c.value(x, 362, 60, bold, col, big)
-		c.value(x, 400, 30, regular, white, small)
+		c.text(x, 300, 32, bold, s.col, s.name)
+		c.value(x, 362, 72, bold, col, big)
+		c.value(x, 406, 44, regular, white, small)
 	}
 }
 
 func drawClockRings(c *canvas, v *view) {
 	c.liveText(240, 262, 118, light, white, v.clock)
-	c.liveText(240, 164, 28, regular, gray, v.date)
+	c.liveText(240, 164, 34, regular, gray, v.date)
 	for i, s := range c.sides(v) {
 		c.ring(ringKey{240, 240, 226 - 22*i, 14, 0, 360}, s.loadLevel, s.col)
 		big, _, col := s.headline()
 		x := 186 + 108*i
-		c.value(x, 332, 46, bold, col, big)
-		c.text(x, 362, 20, bold, s.col, s.name)
+		c.value(x, 332, 56, bold, col, big)
+		c.text(x, 364, 30, bold, s.col, s.name)
 	}
 }
 
@@ -434,10 +441,10 @@ func drawImage(c *canvas, v *view) {
 	for i, s := range c.sides(v) {
 		x := 158 + 164*i
 		big, small, col := s.headline()
-		c.text(x, 318, 24, bold, s.col, s.name)
-		c.value(x-26, 378, 64, bold, col, big)
+		c.text(x, 316, 32, bold, s.col, s.name)
+		c.value(x-34, 378, c.fit(64, 104, bold, big), bold, col, big)
 		if small != "" {
-			c.value(x+50, 378, 28, regular, white, small)
+			c.value(x+50, 378, c.fit(38, 74, regular, small), regular, white, small)
 		}
 		c.bar(x-66, 396, 132, 10, s.loadLevel, s.col)
 	}
@@ -446,7 +453,7 @@ func drawImage(c *canvas, v *view) {
 func drawMinimal(c *canvas, v *view) {
 	for i, s := range c.sides(v) {
 		x := 136 + 208*i
-		c.value(x, 258, 92, light, white, orDash(s.load))
-		c.bar(x-60, 292, 120, 4, s.loadLevel, s.col)
+		c.value(x, 260, c.fit(116, 196, light, orDash(s.load)), light, white, orDash(s.load))
+		c.bar(x-70, 296, 140, 6, s.loadLevel, s.col)
 	}
 }

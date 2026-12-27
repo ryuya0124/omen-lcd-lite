@@ -209,9 +209,9 @@ func (c *canvas) parts(x, y, gap int, list ...part) {
 
 // half writes a name with its temperature and the load below.
 func (c *canvas) half(s *side, y int, w weight, name, temp, load rgba) {
-	list := []part{{33, w, name, s.name}}
+	list := []part{{38, w, name, s.name}}
 	if s.temp != "" {
-		list = append(list, part{33, w, temp, celsius(s.temp)})
+		list = append(list, part{38, w, temp, celsius(s.temp)})
 	}
 	size := 76
 	if w == bold {
@@ -401,7 +401,7 @@ func circular(style int, fan bool) func(*canvas, *view) {
 		c.still(func() {
 			c.wash(back, back)
 			for i, m := range rows {
-				c.textAt(224-c.measure(w, 24, m.name), 38+37*i, 24, w, ink, m.name)
+				c.textAt(224-c.measure(w, 28, m.name), 39+37*i, 28, w, ink, m.name)
 				if style == 1 {
 					c.dashes(211-37*float64(i), 0, 100, off)
 				}
@@ -421,7 +421,7 @@ func circular(style int, fan bool) func(*canvas, *view) {
 		if fan {
 			speed, unit := v.fanSpeed()
 			c.fan(240, 222, 54, v.spin[1], center, back)
-			c.parts(240, 316, 4, part{26, square, ink, speed}, part{18, square, ink, unit})
+			c.parts(240, 320, 4, part{34, square, ink, speed}, part{24, square, ink, unit})
 		}
 	}
 }
@@ -452,9 +452,9 @@ func tank(which int) func(*canvas, *view) {
 }
 
 func (c *canvas) tankText(s *side, col rgba) {
-	list := []part{{38, bold, col, s.name}, {38, bold, col, orDash(s.load)}}
+	list := []part{{46, bold, col, s.name}, {46, bold, col, orDash(s.load)}}
 	if s.temp != "" {
-		list = append(list, part{38, bold, col, celsius(s.temp)})
+		list = append(list, part{46, bold, col, celsius(s.temp)})
 	}
 	c.parts(240, 253, 12, list...)
 }
@@ -529,9 +529,9 @@ func bubbles(glossy bool) func(*canvas, *view) {
 			top, low   uint32
 			size       int
 		}{
-			{105, 216, 100, strings.TrimSpace("GPU " + celsius(s[1].temp)), orDash(s[1].load), 0x7060FF, 0x3C90E8, 50},
-			{342, 198, 124, strings.TrimSpace("CPU " + celsius(s[0].temp)), orDash(s[0].load), 0x9020D0, 0xFF38F0, 62},
-			{222, 380, 88, "RAM", number(v.facts[factRAM], "%"), 0xE04018, 0xFF5088, 42},
+			{105, 216, 100, strings.TrimSpace("GPU " + celsius(s[1].temp)), orDash(s[1].load), 0x7060FF, 0x3C90E8, 58},
+			{342, 198, 124, strings.TrimSpace("CPU " + celsius(s[0].temp)), orDash(s[0].load), 0x9020D0, 0xFF38F0, 72},
+			{222, 380, 88, "RAM", number(v.facts[factRAM], "%"), 0xE04018, 0xFF5088, 54},
 		} {
 			x, y := b.x, b.y+4*wave(v.t/4+0.37*float64(i))
 			top, low := hex(b.top), hex(b.low)
@@ -626,23 +626,23 @@ func list(dark bool) func(*canvas, *view) {
 			switch row {
 			case 0, 1:
 				c.chip(82, float64(y), 32, ink, back)
-				text(0, 148, y-8, 23, s[row].name)
+				text(0, 148, y-8, 29, s[row].name)
 				text(1, 148, y+27, 33, orDash(celsius(s[row].temp)))
 				right(orDash(s[row].load))
 			case 2:
 				c.card(82, float64(y), 27, ink, back)
-				text(0, 148, y-6, 23, "RAM")
+				text(0, 148, y-6, 29, "RAM")
 				bar(v.part(factRAM))
 				right(number(v.facts[factRAM], "%"))
 			case 3:
 				c.disc(82, float64(y), 29, ink)
 				c.disc(82, float64(y), 26, back)
 				c.fan(82, float64(y), 22, v.spin[1], ink, back)
-				text(0, 148, y-8, 23, "GPU FAN")
+				text(0, 148, y-8, 29, "GPU FAN")
 				text(1, 148, y+27, 35, speed+unit)
 			case 4:
 				c.drive(82, float64(y), 28, ink, back)
-				text(0, 148, y-6, 23, "STORAGE")
+				text(0, 148, y-6, 29, "STORAGE")
 				bar(v.part(factDisk))
 				right(number(v.facts[factDisk], "%"))
 			}
@@ -678,11 +678,12 @@ func drawOmenTemp(c *canvas, v *view) {
 		if text == "" { // the load is better than nothing
 			text, unit = s.load, ""
 		}
-		c.textAt(148, y-82, 23, square, white, s.name)
+		c.textAt(148, y-84, 32, square, white, s.name)
 		c.live(spot{148, y, 92, 0}, 148, y, 92, square, white, orDash(strings.TrimSuffix(text, "°")))
 		if unit != "" {
-			c.textAt(304, y-48, 34, square, white, "°")
-			c.textAt(304, y, 50, square, white, "C")
+			x := max(304, 156+c.measure(square, 92, strings.TrimSuffix(text, "°")))
+			c.textAt(x, y-48, 34, square, white, "°")
+			c.textAt(x, y, 50, square, white, "C")
 		}
 	}
 }
@@ -722,7 +723,7 @@ func board(which int, date bool) func(*canvas, *view) {
 				c.textAt(240-w/2+14, 85, 36, square, main, s.name)
 			}
 			c.drive(354, 298, 8, main, black)
-			c.textAt(368, 307, 20, square, main, "C:")
+			c.textAt(368, 308, 26, square, main, "C:")
 		})
 		if v.variant < 3 {
 			c.gauge(ringKey{240, 240, 231, 9, 0, 360}, s.loadLevel, track, true, around)
@@ -742,7 +743,7 @@ func board(which int, date bool) func(*canvas, *view) {
 		}
 		switch {
 		case date:
-			c.liveText(240, 82, 27, square, mix(main, white, 0.2), v.day.Format("2006/01/02"))
+			c.liveText(240, 84, 34, square, mix(main, white, 0.2), v.day.Format("2006/01/02"))
 			c.textAt(96, 294, 62, square, ink, s.name)
 			c.chip(150, 342, 20, ink, mix(black, main, 0.52))
 		default:
@@ -757,15 +758,15 @@ func board(which int, date bool) func(*canvas, *view) {
 			}
 			n = c.measure(square, 48, value)
 			c.live(spot{96, 361, 48, 0}, 96, 361, 48, square, ink, value)
-			c.textAt(96+n+6, 361, 22, square, ink, unit)
+			c.textAt(96+n+6, 361, 28, square, ink, unit)
 		}
 		c.gauge(ringKey{376, 250, 71, 12, 225, 270}, v.part(factDisk), track, true, gradient(cols[0], cols[1], cols[3]))
 		c.liveText(376, 262, 36, square, white, number(v.facts[factDisk], ""))
 		clock := fmt.Sprintf("%s:%02d", v.clock, int(v.seconds)%60)
-		left := 240 - c.measure(square, 24, clock)/2
+		left := 240 - c.measure(square, 32, clock)/2
 		for i, r := range clock {
-			c.live(spot{i, 424, 24, -3}, left, 424, 24, square, mix(cols[0], cols[3], float64(i)/7), string(r))
-			left += c.measure(square, 24, string(r))
+			c.live(spot{i, 424, 32, -3}, left, 424, 32, square, mix(cols[0], cols[3], float64(i)/7), string(r))
+			left += c.measure(square, 32, string(r))
 		}
 	}
 }

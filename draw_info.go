@@ -32,6 +32,8 @@ func speed(v float64) (string, string) {
 	switch {
 	case v < 0:
 		return "--", ""
+	case v >= 1e9:
+		return fmt.Sprintf("%.1f", v/1e9), "GB/s"
 	case v >= 100e6:
 		return fmt.Sprintf("%.0f", v/1e6), "MB/s"
 	case v >= 1e6:
@@ -62,7 +64,7 @@ func (v *view) uptime() string {
 
 // span writes a number and its unit as one centered group.
 func (c *canvas) span(x, y, size int, w weight, col rgba, value, unit string) {
-	small := max(size/2, 16)
+	small := max(size/2, 22)
 	n, gap := c.measure(w, size, value), size/8
 	left := x - (n+gap+c.measure(regular, small, unit))/2
 	if unit == "" {
@@ -103,10 +105,10 @@ func (c *canvas) meters(v *view) [4]meter {
 func drawOverview(c *canvas, v *view) {
 	for i, m := range c.meters(v) {
 		y := 116 + 82*i
-		inset := []int{100, 58, 58, 100}[i]
-		c.textAt(inset, y, 26, bold, m.col, m.name)
-		c.live(spot{inset, y, 22, 0}, inset+84, y, 22, regular, gray, m.detail)
-		c.value(lcdSize-inset-36, y, 34, bold, white, m.value)
+		inset := []int{70, 56, 56, 70}[i]
+		c.textAt(inset, y, 30, bold, m.col, m.name)
+		c.live(spot{inset, y, 24, 0}, inset+97, y, 24, regular, gray, m.detail)
+		c.value(lcdSize-inset-46, y, 40, bold, white, m.value)
 		c.bar(inset, y+14, lcdSize-2*inset, 14, m.level, m.col)
 	}
 }
@@ -114,9 +116,9 @@ func drawOverview(c *canvas, v *view) {
 func drawQuadRings(c *canvas, v *view) {
 	for i, m := range c.meters(v) {
 		c.ring(ringKey{240, 240, 224 - 26*i, 19, 0, 360}, m.level, m.col)
-		y := 186 + 40*i
-		c.textAt(146, y, 26, bold, m.col, m.name)
-		c.value(300, y, 32, bold, white, m.value)
+		y := 182 + 44*i
+		c.textAt(136, y, 32, bold, m.col, m.name)
+		c.value(300, y, 38, bold, white, m.value)
 	}
 }
 
@@ -126,17 +128,17 @@ func drawTiles(c *canvas, v *view) {
 	tile := func(i int, name string, col rgba, level int, write func(x, y int)) {
 		x, y := 64+180*(i%2), 78+110*(i/2)
 		c.round(x, y, 172, 104, 20, rgb(24, 27, 34))
-		c.textAt(x+16, y+30, 20, bold, col, name)
-		write(x+86, y+74)
+		c.textAt(x+16, y+31, 26, bold, col, name)
+		write(x+86, y+77)
 		if level >= 0 {
 			c.bar(x+16, y+87, 140, 7, level, col)
 		}
 	}
 	for i := range m {
-		tile(i, m[i].name, m[i].col, m[i].level, func(x, y int) { c.value(x, y, 42, bold, white, m[i].value) })
+		tile(i, m[i].name, m[i].col, m[i].level, func(x, y int) { c.value(x, y, 46, bold, white, m[i].value) })
 	}
-	tile(4, "NET", c.gpu, -1, func(x, y int) { c.span(x, y, 40, bold, white, down, downUnit) })
-	tile(5, "POWER", c.cpu, -1, func(x, y int) { c.span(x, y, 40, bold, white, number(v.facts[factPower], ""), "W") })
+	tile(4, "NET", c.gpu, -1, func(x, y int) { c.span(x, y, 44, bold, white, down, downUnit) })
+	tile(5, "POWER", c.cpu, -1, func(x, y int) { c.span(x, y, 44, bold, white, number(v.facts[factPower], ""), "W") })
 }
 
 func drawQuarters(c *canvas, v *view) {
@@ -147,24 +149,24 @@ func drawQuarters(c *canvas, v *view) {
 		sign := 2*i - 1
 		c.ring(ringKey{240, 240, 228, 14, 90 * sign, -78 * sign}, s.tempLevel, s.col)
 		c.ring(ringKey{240, 240, 228, 14, 168 * sign, -78 * sign}, s.loadLevel, s.col)
-		c.text(x, 112, 22, bold, s.col, s.name+" TEMP")
+		c.text(x+6-12*i, 112, 26, bold, s.col, s.name+" TEMP")
 		c.value(x, 194, 80, bold, s.heat(), orDash(s.temp))
 		c.value(x, 320, 72, bold, white, orDash(s.load))
-		c.text(x, 372, 22, bold, s.col, s.name+" LOAD")
+		c.text(x+6-12*i, 374, 26, bold, s.col, s.name+" LOAD")
 	}
 }
 
 // row is a line of a list, with the name on the left and the value on the right.
 func (c *canvas) row(y, inset int, name, value string) {
-	c.textAt(inset, y, 24, regular, gray, name)
-	c.textRight(lcdSize-inset, y, 28, bold, white, value)
+	c.textAt(inset, y, 28, regular, gray, name)
+	c.textRight(lcdSize-inset, y, 33, bold, white, value)
 	c.rect(inset, y+12, lcdSize-2*inset, 1, dim)
 }
 
 func drawGPUDetail(c *canvas, v *view) {
 	s := c.sides(v)[1]
 	c.ring(ringKey{240, 240, 226, 16, 225, 270}, s.loadLevel, s.col)
-	c.text(240, 74, 26, bold, s.col, "GPU")
+	c.text(240, 76, 32, bold, s.col, "GPU")
 	c.value(170, 146, 68, bold, s.heat(), orDash(s.temp))
 	c.value(312, 146, 60, bold, white, orDash(s.load))
 	c.row(202, 78, "Power", number(v.facts[factPower], " W"))
@@ -177,7 +179,7 @@ func drawGPUDetail(c *canvas, v *view) {
 func drawCPUDetail(c *canvas, v *view) {
 	s := c.sides(v)[0]
 	c.ring(ringKey{240, 240, 226, 16, 225, 270}, s.loadLevel, s.col)
-	c.text(240, 74, 26, bold, s.col, "CPU")
+	c.text(240, 76, 32, bold, s.col, "CPU")
 	c.value(170, 152, 68, bold, s.heat(), orDash(s.temp))
 	c.value(312, 152, 60, bold, white, orDash(s.load))
 	c.row(216, 72, "Processes", number(v.facts[factProcesses], ""))
@@ -197,14 +199,14 @@ func drawCores(c *canvas, v *view) {
 		if load > 0 {
 			c.arc(240, 240, 127+49*load, 98*load, a, step*0.82, mix(scale(s.col, 60, 100), mix(s.col, white, 0.3), load))
 		}
-		if n <= 32 {
+		if n <= 32 && i%4 == 0 {
 			x, y := polar(240, 240, 108, a+step*0.41)
-			c.text(int(x), int(y)+5, 13, regular, gray, strconv.Itoa(i))
+			c.text(int(x), int(y)+8, 22, regular, gray, strconv.Itoa(i))
 		}
 	}
-	c.text(240, 196, 22, bold, s.col, "CPU")
+	c.text(240, 192, 30, bold, s.col, "CPU")
 	c.value(240, 258, 62, bold, white, orDash(s.load))
-	c.value(240, 298, 32, bold, s.heat(), orDash(s.temp))
+	c.value(240, 304, 42, bold, s.heat(), orDash(s.temp))
 }
 
 func drawMemory(c *canvas, v *view) {
@@ -215,10 +217,10 @@ func drawMemory(c *canvas, v *view) {
 		used := v.facts[[]fact{factRAMUsed, factVRAMUsed}[i]]
 		total := v.facts[[]fact{factRAMTotal, factVRAMTotal}[i]]
 		y := 174 + 154*i
-		c.text(240, y+(-68*(1-i)+82*i), 26, bold, x.col, x.name)
+		c.text(240, y+(-68*(1-i)+82*i), 32, bold, x.col, x.name)
 		c.span(240, y+8*(1-i)+14*i, 78, bold, white, gb(used), "GB")
 		if total > 0 {
-			c.liveText(240, y+42*(1-i)-44*i-6*i, 24, regular, gray, "/ "+number(total, " GB")+"  ·  "+x.value)
+			c.liveText(240, y+42*(1-i)-44*i-6*i, 28, regular, gray, "/ "+number(total, " GB")+"  ·  "+x.value)
 		}
 	}
 }
@@ -249,14 +251,14 @@ func drawNetwork(c *canvas, v *view) {
 func drawPower(c *canvas, v *view) {
 	s := c.sides(v)[1]
 	c.ring(ringKey{240, 240, 212, 32, 225, 270}, v.ratio(factPower, factPowerLimit), s.col)
-	c.text(240, 122, 26, bold, s.col, "GPU POWER")
+	c.text(240, 122, 30, bold, s.col, "GPU POWER")
 	c.span(240, 246, 128, bold, white, number(v.facts[factPower], ""), "W")
 	if v.facts[factPowerLimit] > 0 {
-		c.liveText(240, 290, 26, regular, gray, "/ "+number(v.facts[factPowerLimit], " W"))
+		c.liveText(240, 292, 32, regular, gray, "/ "+number(v.facts[factPowerLimit], " W"))
 	}
-	c.value(170, 356, 40, bold, s.heat(), orDash(s.temp))
-	c.value(310, 356, 40, bold, white, orDash(s.load))
-	c.liveText(240, 412, 24, regular, gray, number(v.facts[factClock], " MHz"))
+	c.value(168, 356, 48, bold, s.heat(), orDash(s.temp))
+	c.value(312, 356, 48, bold, white, orDash(s.load))
+	c.liveText(240, 412, 30, regular, gray, number(v.facts[factClock], " MHz"))
 }
 
 func drawDisk(c *canvas, v *view) {
@@ -266,10 +268,10 @@ func drawDisk(c *canvas, v *view) {
 	if free >= 1000 {
 		value, unit = fmt.Sprintf("%.2f", free/1024), "TB"
 	}
-	c.text(240, 152, 28, bold, c.gpu, "FREE")
+	c.text(240, 152, 34, bold, c.gpu, "FREE")
 	c.span(240, 258, 104, bold, white, value, unit)
-	c.liveText(240, 314, 28, regular, gray, "/ "+number(v.facts[factDiskTotal], " GB"))
-	c.value(240, 364, 34, bold, white, number(v.facts[factDisk], "%"))
+	c.liveText(240, 312, 34, regular, gray, "/ "+number(v.facts[factDiskTotal], " GB"))
+	c.value(240, 368, 44, bold, white, number(v.facts[factDisk], "%"))
 }
 
 func drawSystem(c *canvas, v *view) {
@@ -293,8 +295,8 @@ func drawTempGraph(c *canvas, v *view) {
 		if v.history != nil {
 			c.plot(x, y, w, h, func(k int) uint8 { return v.history[k].temp[i] }, historySize, s.col)
 		}
-		c.text(180+120*i, 84+332*i, 28, bold, s.col, s.name)
-		c.value(180+120*i+[2]int{76, -76}[i], 84+332*i, 40, bold, s.heat(), orDash(s.temp))
+		c.text(172+136*i, 84+334*i, 34, bold, s.col, s.name)
+		c.value(172+136*i+[2]int{88, -88}[i], 84+334*i, 42, bold, s.heat(), orDash(s.temp))
 	}
 }
 
@@ -332,7 +334,7 @@ func (c *canvas) hands(v *view) {
 
 func drawAnalog(c *canvas, v *view) {
 	c.still(func() { c.dial(true) })
-	c.liveText(240, 330, 22, regular, gray, v.date)
+	c.liveText(240, 334, 28, regular, gray, v.date)
 	c.hands(v)
 }
 
@@ -341,11 +343,11 @@ func drawAnalogStats(c *canvas, v *view) {
 	for i, s := range c.sides(v) {
 		x := 160 + 160*i
 		c.ring(ringKey{x, 240, 54, 7, 0, 360}, s.loadLevel, s.col)
-		c.text(x, 228, 16, bold, s.col, s.name)
+		c.text(x, 224, 22, bold, s.col, s.name)
 		big, _, col := s.headline()
-		c.value(x, 262, 34, bold, col, big)
+		c.value(x, 264, 42, bold, col, big)
 	}
-	c.liveText(240, 356, 24, regular, gray, v.date)
+	c.liveText(240, 360, 30, regular, gray, v.date)
 	c.hands(v)
 }
 
@@ -383,7 +385,7 @@ func drawSegments(c *canvas, v *view) {
 	sec := fmt.Sprintf("%02d", int(v.seconds)%60)
 	c.segment(208, 338, 24, 46, 7, sec[0], c.gpu)
 	c.segment(250, 338, 24, 46, 7, sec[1], c.gpu)
-	c.liveText(240, 118, 30, regular, gray, v.date)
+	c.liveText(240, 118, 36, regular, gray, v.date)
 }
 
 func drawFlip(c *canvas, v *view) {
@@ -398,7 +400,7 @@ func drawFlip(c *canvas, v *view) {
 			c.rect(e, 224, 10, 24, rgb(70, 76, 90))
 		}
 	}
-	c.liveText(240, 110, 30, regular, gray, v.date)
+	c.liveText(240, 110, 36, regular, gray, v.date)
 	c.bar(130, 368, 220, 10, int(1000*c.ease(spot{}, float64(int(v.seconds)%60)/59)), c.gpu)
 }
 
@@ -441,12 +443,12 @@ func drawSky(c *canvas, v *view) {
 	c.at(400, 520, 1, 0).oval(0, 0, 260, 120).fill(mix(rgb(16, 26, 40), rgb(70, 140, 90), max(sun, 0)*1.5))
 	c.liveText(242, 318, 116, bold, scale(mix(a[0], b[0], k), 50, 100), v.clock)
 	c.liveText(240, 316, 116, bold, white, v.clock)
-	c.liveText(240, 430, 28, bold, white, v.date)
+	c.liveText(240, 430, 34, bold, white, v.date)
 }
 
 func drawCalendar(c *canvas, v *view) {
-	c.liveText(240, 84, 50, light, white, v.clock)
-	c.text(240, 122, 24, bold, c.gpu, v.day.Format("January 2006"))
+	c.liveText(240, 82, 54, light, white, v.clock)
+	c.text(240, 120, 28, bold, c.gpu, v.day.Format("January 2006"))
 	first := v.day.AddDate(0, 0, 1-v.day.Day())
 	days := first.AddDate(0, 1, -1).Day()
 	const x0, y0, w = 84, 156, 52
@@ -455,7 +457,7 @@ func drawCalendar(c *canvas, v *view) {
 		h = 38
 	}
 	for i := range 7 {
-		c.text(x0+w*i, y0, 18, bold, gray, "SMTWTFS"[i:i+1])
+		c.text(x0+w*i, y0, 22, bold, gray, "SMTWTFS"[i:i+1])
 	}
 	for d := 1; d <= days; d++ {
 		at := int(first.Weekday()) + d - 1
@@ -465,10 +467,10 @@ func drawCalendar(c *canvas, v *view) {
 			col = c.cpu
 		}
 		if d == v.day.Day() {
-			c.disc(float64(x), float64(y)-8, 18, c.gpu)
+			c.disc(float64(x), float64(y)-10, 20, c.gpu)
 			col = rgb(0, 0, 0)
 		}
-		c.text(x, y, 24, regular, col, strconv.Itoa(d))
+		c.text(x, y, 28, regular, col, strconv.Itoa(d))
 	}
 }
 
@@ -491,7 +493,7 @@ func drawDayRings(c *canvas, v *view) {
 		c.disc(x, y, 5, white)
 	}
 	c.liveText(240, 256, 76, light, white, v.clock)
-	c.liveText(240, 294, 22, regular, gray, v.date)
+	c.liveText(240, 298, 28, regular, gray, v.date)
 }
 
 func drawBinary(c *canvas, v *view) {
@@ -507,9 +509,9 @@ func drawBinary(c *canvas, v *view) {
 			c.glow(x, y, 38, col, 0.5*on)
 			c.disc(x, y, 19, mix(rgb(26, 29, 36), col, on))
 		}
-		c.liveText(int(x), 372, 26, mono, gray, digits[i:i+1])
+		c.liveText(int(x), 374, 32, mono, gray, digits[i:i+1])
 	}
-	c.liveText(240, 422, 24, regular, gray, v.date)
+	c.liveText(240, 424, 30, regular, gray, v.date)
 }
 
 // Simple templates.
@@ -520,9 +522,9 @@ func drawThin(c *canvas, v *view) {
 		c.ring(ringKey{240, 240, 230, 5, 180 - 12*sign, -156 * sign}, s.loadLevel, s.col)
 		x := 240 + 88*sign
 		big, small, col := s.headline()
-		c.text(x, 170, 20, regular, s.col, s.name)
-		c.value(x, 262, 96, light, col, big)
-		c.value(x, 306, 30, light, white, small)
+		c.text(x, 164, 32, regular, s.col, s.name)
+		c.value(x, 262, c.fit(106, 170, light, big), light, col, big)
+		c.value(x, 316, 46, light, white, small)
 	}
 }
 
@@ -530,9 +532,9 @@ func drawDots(c *canvas, v *view) {
 	for i, s := range c.sides(v) {
 		y := 176 + 150*i
 		big, small, col := s.headline()
-		c.textAt(92, y, 30, bold, s.col, s.name)
-		c.value(252, y, 54, bold, col, big)
-		c.value(350, y, 32, regular, white, small)
+		c.textAt(88, y, 36, bold, s.col, s.name)
+		c.value(238, y, 66, bold, col, big)
+		c.value(354, y, 44, regular, white, small)
 		for k := range 10 {
 			on := min(max(float64(s.loadLevel)/100-float64(k), 0), 1)
 			c.disc(float64(92+33*k), float64(y+38), 11, mix(dim, s.col, on))
@@ -543,7 +545,7 @@ func drawDots(c *canvas, v *view) {
 func drawBigTemp(c *canvas, v *view) {
 	for i, s := range c.sides(v) {
 		c.value(214, 206+176*i, 176, bold, s.heat(), orDash(s.temp))
-		c.text(384, 200+176*i, 28, bold, s.col, s.name)
+		c.text(384, 200+176*i, 36, bold, s.col, s.name)
 	}
 	c.rect(100, 232, 280, 2, dim)
 }
@@ -551,9 +553,9 @@ func drawBigTemp(c *canvas, v *view) {
 func drawText(c *canvas, v *view) {
 	for i, s := range c.sides(v) {
 		y := 212 + 100*i
-		c.textAt(64, y, 40, light, s.col, s.name)
-		c.value(240, y, 70, light, s.heat(), orDash(s.temp))
-		c.value(362, y, 58, light, white, orDash(s.load))
+		c.textAt(50, y, 50, light, s.col, s.name)
+		c.value(230, y, c.fit(82, 146, light, orDash(s.temp)), light, s.heat(), orDash(s.temp))
+		c.value(370, y, c.fit(66, 126, light, orDash(s.load)), light, white, orDash(s.load))
 	}
 }
 
@@ -562,7 +564,7 @@ func drawText(c *canvas, v *view) {
 func drawImageClock(c *canvas, v *view) {
 	c.liveText(242, 372, 112, bold, rgb(0, 0, 0), v.clock)
 	c.liveText(240, 370, 112, bold, white, v.clock)
-	c.liveText(240, 416, 28, bold, white, v.date)
+	c.liveText(240, 418, 34, bold, white, v.date)
 }
 
 func drawImageRings(c *canvas, v *view) {
@@ -571,7 +573,7 @@ func drawImageRings(c *canvas, v *view) {
 		c.ring(ringKey{240, 240, 226, 16, 180 - 10*sign, -160 * sign}, s.loadLevel, s.col)
 		big, _, col := s.headline()
 		x := 240 + 74*sign
-		c.text(x, 354, 22, bold, s.col, s.name)
+		c.text(x, 352, 30, bold, s.col, s.name)
 		c.value(x, 412, 56, bold, col, big)
 	}
 }
