@@ -11,27 +11,47 @@ HP OMENデスクトップのLCD（USB HID `03F0:7397`、`LCD-PUMP`）に、CPU/G
 
 調査の経緯、プロトコル、実測値、未解決の点は [docs/HANDOFF.md](docs/HANDOFF.md) にあります。
 
+## インストール
+
+[Releases](https://github.com/ryuya0124/omen-lcd-lite/releases) の `omen-lcd-lite-setup-<版>.exe` を実行します。Windows 10 2004以降（x64）で動き、.NETなどを別に入れる必要はありません。
+
+- 署名がないため、SmartScreenの警告が出ることがあります。同じ場所の `SHA256SUMS.txt` でファイルを確認できます。
+- UAC承認は1回です。`C:\Program Files\omen-lcd-lite` に入ります。管理者として動くため、場所は変えられません。
+- 「ログオン時に自動で表示を始める」を選ぶと、タスク `OMEN LCD Lite` を登録します。インストールした人のログオンから20秒後に、管理者権限で起動します。
+- 純正の表示が動いているときの動作を選べます。既定は「待つ」です。
+- 更新するときも、新しいセットアップを実行します。設定は引き継ぎます。
+
+### アンインストール
+
+Windowsの「設定」→「アプリ」→「インストールされているアプリ」から削除します。
+
+1. 本ツールを止める
+2. タスク、共有データ、ショートカット、プログラムを消す
+3. **一時停止したままの純正の表示プログラムを再開する**（手動で止めたものも含む）
+4. 設定も消すか尋ねる（既定は残す）
+
+純正のプログラムやその設定は変更しないので、ほかに戻すものはありません。純正が起動していない場合は、次のサインインで起動します。
+
+### コマンドで行う場合
+
+```powershell
+.\omen-lcd-lite-setup-1.0.0.exe /VERYSILENT /HELPER=suspend      # 純正を一時停止して表示
+.\omen-lcd-lite-setup-1.0.0.exe /VERYSILENT /TASKS=""            # 自動起動なし
+& "$env:ProgramFiles\omen-lcd-lite\unins000.exe" /VERYSILENT     # 設定は残す
+```
+
 ## ビルド
 
-Go 1.27以降と、設定画面には .NET 11 SDK が必要です。
+Go 1.27以降、設定画面には .NET 11 SDK、セットアップの作成には Inno Setup 6 が必要です。
 
 ```powershell
 go vet ./...; go test ./...
 go build -trimpath -ldflags "-s -w -H=windowsgui" -o omen-lcd-lite.exe .
 dotnet build ui\OmenLcdLite.Settings.csproj -c Release -p:UseSharedCompilation=false
+.\scripts\Build-Installer.ps1 -Version 1.0.0
 ```
 
-テストは実機に触れません。
-
-## ログオン時に自動で起動する
-
-```powershell
-.\scripts\Install.ps1     # UAC承認が1回出る
-.\scripts\Uninstall.ps1   # 元に戻す（設定ファイルは残す）
-```
-
-`C:\Program Files\omen-lcd-lite` に入れ、タスク `OMEN LCD Lite` を登録します。ログオンの20秒後に管理者権限で起動します。更新するときも `Install.ps1` を実行します。
-
+テストは実機に触れません。`v1.0.0` のようなタグをpushすると、GitHub Actionsがセットアップを作り、まっさらなWindowsでインストール、更新、アンインストールを試してから公開します。
 ## 使い方
 
 設定画面は `OmenLcdLite.Settings.exe`（インストール後はスタートメニューの「OMEN LCD Lite」）です。変更はその場で保存され、LCDにも反映されます。閉じても表示は続きます。
@@ -45,7 +65,7 @@ dotnet build ui\OmenLcdLite.Settings.csproj -c Release -p:UseSharedCompilation=f
 | `render --demo --out <ファイルまたはフォルダー>` | 画像を作るだけ |
 | `reload` / `stop` | 設定の読み直し / 停止 |
 
-設定は `%APPDATA%\omen-lcd-lite\config.json` に、オプション名をキーとして書きます。コマンドラインが優先です。
+設定は `%APPDATA%\omen-lcd-lite\config.json` に、オプション名をキーとして書きます。優先順は、コマンドライン、このファイル、インストール時の選択（プログラムと同じ場所の `defaults.json`）です。
 
 | オプション | 既定値 | 内容 |
 |---|---|---|
