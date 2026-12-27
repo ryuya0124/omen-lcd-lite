@@ -48,8 +48,14 @@ function Test-FakeSuspended {
     @($fake.Threads | Where-Object { $_.ThreadState -eq 'Wait' -and $_.WaitReason -eq 'Suspended' }).Count * 2 -gt $fake.Threads.Count
 }
 
-'== first installation, HP helper gets paused'
-$code = Invoke-Setup $Setup '/HELPER=suspend'
+'== PC without the LCD'
+$log = "$env:RUNNER_TEMP\refused.log"
+$p = Start-Process $Setup '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=`"$log`"" -Wait -PassThru
+Check "setup refuses (exit code $($p.ExitCode))" ($p.ExitCode -ne 0)
+Check 'nothing installed' (-not (Test-Path $app) -and -not (Get-Task))
+
+'== first installation'
+$code = Invoke-Setup $Setup '/HELPER=suspend', '/NOLCD=1'
 Check "setup exit code $code" ($code -eq 0)
 Check 'engine installed' (Test-Path "$app\omen-lcd-lite.exe")
 Check '.NET runtime included' (Test-Path "$app\ui\coreclr.dll")
@@ -62,10 +68,13 @@ $writers = (Get-Acl $data).Access | Where-Object { $_.FileSystemRights -match 'W
 Check 'shared data is protected' (-not $writers)
 Check 'listed in installed apps' ((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*').DisplayName -contains 'OMEN LCD Lite')
 Check 'shortcut' (Test-Path $link)
-if (Get-Process omen-lcd-lite -ErrorAction SilentlyContinue) { 'engine was started by the task' }
-else { 'no interactive session for the task, starting the engine directly'; Start-Process "$app\omen-lcd-lite.exe" run }
-Check 'helper paused by the engine' (Wait-Until { Test-FakeSuspended })
-Start-Sleep 6
+$engine = Start-Process "$app\omen-lcd-lite.exe" run -PassThru
+$null = $engine.Handle
+$touched = $false
+$ended = Wait-Until { if (Test-FakeSuspended) { $script:touched = $true }; $engine.HasExited } 45
+Check "engine ends without the LCD (exit code $($engine.ExitCode))" ($ended -and $engine.ExitCode -in 3, 8) # 3: the task was first
+Check 'engine leaves the helper alone' (-not $touched)
+Check 'no engine left' (Wait-Until { -not (Get-Process omen-lcd-lite -ErrorAction SilentlyContinue) } 45)
 Get-Content "$data\status.txt", "$env:LOCALAPPDATA\omen-lcd-lite\status.txt" -ErrorAction SilentlyContinue
 $ui = Start-Process "$app\ui\OmenLcdLite.Settings.exe" -PassThru
 Check 'settings window opens' (Wait-Until { $ui.Refresh(); -not $ui.HasExited -and $ui.MainWindowHandle -ne 0 })
@@ -73,20 +82,18 @@ Check 'settings window opens' (Wait-Until { $ui.Refresh(); -not $ui.HasExited -a
 '== update while everything is running'
 $null = New-Item -ItemType Directory $config -Force
 '{"template": "clock", "on-helper": "suspend"}' | Set-Content "$config\config.json"
-$code = Invoke-Setup $Setup
+$code = Invoke-Setup $Setup '/NOLCD=1'
 Check "setup exit code $code" ($code -eq 0)
 Check 'choice kept' ((Get-Content "$app\defaults.json" -Raw | ConvertFrom-Json).'on-helper' -eq 'suspend')
 
-'== removal while the helper is paused'
-if (-not (Get-Process omen-lcd-lite -ErrorAction SilentlyContinue)) { Start-Process "$app\omen-lcd-lite.exe" run }
-Check 'helper paused again' (Wait-Until { Test-FakeSuspended })
+'== removal'
 Uninstall
-Check 'helper works again' (-not (Test-FakeSuspended))
+Check 'helper still works' (-not (Test-FakeSuspended))
 Check 'settings kept' (Test-Path "$config\config.json")
 
 '== helper that was left suspended by hand, no autostart'
 Remove-Item $config -Recurse
-$code = Invoke-Setup $Setup '/TASKS=""'
+$code = Invoke-Setup $Setup '/TASKS=""', '/NOLCD=1'
 Check "setup exit code $code" ($code -eq 0)
 Check 'no task without autostart' (-not (Get-Task))
 Check 'safe default' ((Get-Content "$app\defaults.json" -Raw | ConvertFrom-Json).'on-helper' -eq 'wait')

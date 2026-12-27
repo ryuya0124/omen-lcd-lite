@@ -1,4 +1,4 @@
-﻿; Inno Setup 6. Build with scripts\Build-Installer.ps1.
+; Inno Setup 6. Build with scripts\Build-Installer.ps1.
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif
@@ -52,6 +52,8 @@ ja.HelperSuspend=純正を一時停止して、このツールで表示する
 en.HelperSuspend=Pause HP's program and show this display
 ja.SetupFailed=ログオン時の自動起動を登録できませんでした。プログラムは入っています。セットアップをもう一度実行してください。
 en.SetupFailed=The logon task could not be registered. The program is installed. Please run the setup again.
+ja.NoLCD=対応するLCD（USB 03F0:7397、HP OMENの水冷ヘッドなど）が見つかりません。このツールはLCDのあるPCでだけ使えるため、インストールを中止します。
+en.NoLCD=No supported LCD (USB 03F0:7397, such as the HP OMEN cooler) was found. This program only works with it, so the setup stops here.
 ja.RemoveSettings=設定も削除しますか？
 en.RemoveSettings=Remove your settings too?
 
@@ -63,7 +65,9 @@ Type: filesandordirs; Name: "{app}\ui"
 Type: files; Name: "{app}\Uninstall.ps1"
 
 [Files]
-Source: "..\dist\app\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+; First, so that the check before the installation can unpack it quickly.
+Source: "..\dist\app\{#Engine}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\app\*"; Excludes: "\{#Engine}"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{commonprograms}\OMEN LCD Lite"; Filename: "{app}\ui\{#Ui}"; WorkingDir: "{app}\ui"
@@ -96,6 +100,18 @@ begin
   end;
   Quiet(ExpandConstant('{sys}\taskkill.exe'), '/f /im {#Engine}');
   Quiet(ExpandConstant('{sys}\taskkill.exe'), '/f /im {#Ui}');
+end;
+
+{ Looks for the LCD before anything is changed. /NOLCD=1 is for tests. }
+function InitializeSetup: Boolean;
+begin
+  Result := ExpandConstant('{param:NOLCD|0}') = '1';
+  if Result then
+    exit;
+  ExtractTemporaryFile('{#Engine}');
+  Result := Quiet(ExpandConstant('{tmp}\{#Engine}'), 'check') = 0;
+  if not Result then
+    SuppressibleMsgBox(CustomMessage('NoLCD'), mbError, MB_OK, IDOK);
 end;
 
 procedure InitializeWizard;

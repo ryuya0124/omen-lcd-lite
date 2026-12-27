@@ -20,3 +20,72 @@ func (s sensors) or(b sensors) sensors {
 	}
 	return sensors{pick(s.cpuTemp, b.cpuTemp), pick(s.cpuLoad, b.cpuLoad), pick(s.gpuTemp, b.gpuTemp), pick(s.gpuLoad, b.gpuLoad)}
 }
+
+// fact is a further value that only some templates show.
+type fact int
+
+const (
+	factRAM     fact = iota // percent
+	factRAMUsed             // GB
+	factRAMTotal
+	factVRAM
+	factVRAMUsed
+	factVRAMTotal
+	factPower // GPU, watts
+	factPowerLimit
+	factClock // GPU, MHz
+	factFan   // GPU, percent
+	factDown  // bytes per second
+	factUp
+	factDisk // system drive, percent used
+	factDiskFree
+	factDiskTotal
+	factUptime // minutes
+	factProcesses
+	factThreads
+	factCount
+)
+
+const maxCores = 64
+
+// facts are the values by fact, negative when missing. Unlike NaN, they can be
+// compared.
+type facts [factCount]float64
+
+func noFacts() (f facts) {
+	for i := range f {
+		f[i] = -1
+	}
+	return f
+}
+
+// moment is one point of the history. Loads and temperatures are 0-100.
+type moment struct {
+	load, temp [2]uint8
+	net        [2]float32
+}
+
+type history [historySize]moment
+
+// reading is everything that is known about the PC.
+type reading struct {
+	sensors
+	facts   facts
+	cores   [maxCores]uint8 // load in percent
+	threads int             // used entries of cores
+	history *history        // replaced by every new reading
+}
+
+// push appends the reading to a copy of its history.
+func (r *reading) push() {
+	h := new(history)
+	if r.history != nil {
+		copy(h[:], r.history[1:])
+	}
+	percent := func(v float64) uint8 { return uint8(level(v, 0, 100) / 10) }
+	h[historySize-1] = moment{
+		[2]uint8{percent(r.cpuLoad), percent(r.gpuLoad)}, [2]uint8{percent(r.cpuTemp), percent(r.gpuTemp)},
+		[2]float32{float32(max(r.facts[factDown], 0)), float32(max(r.facts[factUp], 0))},
+	}
+	r.history = h
+}

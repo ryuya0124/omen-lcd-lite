@@ -12,6 +12,13 @@ public sealed class TemplateItem : INotifyPropertyChanged
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
     public string Description { get; set; } = "";
+    public string Category { get; set; } = "";
+    public bool Animated { get; set; }
+
+    /// <summary>Draws on the picture of the user.</summary>
+    public bool Photo { get; set; }
+
+    public string Kind => Animated ? "動く" : "";
 
     [System.Text.Json.Serialization.JsonIgnore]
     public ImageSource? Preview

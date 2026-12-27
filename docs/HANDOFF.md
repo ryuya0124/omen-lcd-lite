@@ -53,9 +53,15 @@ HPの `OMENLCDDisplayHelper.exe` は、CPU/GPUの表示のたびに画像ファ�
 |---|---|
 | HPのDLLを使わずHIDへ直接送る | ファイル渡しと依存をなくすため。DLLの `Init` は2035年以降の時刻を拒否する |
 | 絵はCPUだけで描く | ゲームとGPUを取り合わない。1枚1.9〜3.1 ms |
-| 文字はWindowsのSegoe UIを読む | 見やすさのため。再配布はしない。なければGoの内蔵フォントを使う |
+| 文字はWindowsのフォント（Segoe UI、Bahnschrift、Consolas、Comic Sans）を読む | 見やすさのため。再配布はしない。なければGoの内蔵フォントを使う |
 | 純正の一時停止に `NtChangeProcessState` を使う | ハンドルを閉じると解除されるので、本ツールが強制終了しても純正が止まったままにならない（Windows 11） |
 | LCDが見つからないときは間隔を延ばして試す | スリープ復帰やUSBの切断で終わらないようにしつつ、送信を繰り返さないため |
+| 既定は毎秒60回 | ユーザーの指定。変化のない絵は送らないので、動かないテンプレートの負荷は小さい |
+| 数字は400 msかけて切り替える（`transition.go`） | 変わった桁だけを滑らせて溶け替え、残る桁と単位は新しい位置へ動かす。更新が毎秒5回未満なら一瞬で変える |
+| 動きは時刻と使用率だけから計算する | 粒子の状態を持たずに済み、更新頻度を変えても速さが変わらない |
+| 目盛りなど変わらない部分は一度だけ描く（`canvas.still`）。文字の形も覚えておく | 描画時間を減らすため |
+| 追加の値は、表示中のテンプレートが使うものだけ読む | センサー読み取りを増やさないため |
+| 無操作時は明るさ0にして送信も止める | 純正のSleepと同じ見え方。復帰時は必ず明るさと絵の両方を送る |
 | 最低優先度、EcoQoS、最後の物理コアに固定 | ゲーム、音、割り込みが使うコアを避ける |
 | センサー、描画、送信を別スレッドにし、処理中は最大2枚 | 遅れたら絵をためずに捨てる |
 | 変化のない絵は送らない | JPEGを1枚渡す命令しか見つかっておらず、差分や生の画素は送れないため |
@@ -109,7 +115,7 @@ HPの `witmodSdkOther.dll` の `CWitmodHid_SynchronizeImage` を静的に読ん�
 
 ## 7. 未解決・未確認
 
-- LCDなしの動作は、存在しない機器IDの指定で確認済み（15秒後に再試行、送信0）。
+- LCDのないPC: 接続していない機器IDを指定し、20秒後に終了コード8、CPU使用の合計16 msを確認した。
 - 実際のログオン時の起動。
 - 再起動すると純正ヘルパーも起動する。`wait` のままだと本ツールは待ち続ける。表示するには `suspend` にするか、OMEN Gaming Hub側で止める必要がある。
 - 純正が起動している最中（ログオン直後）に `suspend` した場合の動作。起動済みの純正では確認済み（下記）。
@@ -140,7 +146,19 @@ HPの `witmodSdkOther.dll` の `CWitmodHid_SynchronizeImage` を静的に読ん�
 - 純正の復旧は、スレッドの過半数が一時停止のプロセスだけを再開する。動いている純正には触れない。
 - 試験は `scripts\Test-Installer.ps1`。GitHub Actionsでのみ動き、純正の代役を使う。
 
-## 10. 再現手順
+## 10. テンプレートの追加
+
+1. `draw_*.go` に `func drawX(c *canvas, v *view)` を書く。座標は480×480、見えるのは中心(240, 240)・半径240の円の中だけ。
+2. `templates.go` の一覧に、使う値のフラグとともに加える。フラグにない値は空で渡る。設定画面には自動で出る。
+3. 動かすときは `animated` を付け、`v.t`（秒）か `v.spin`（使用率で速くなる回転数）から位置を決める。
+4. 値がないとき、100%・90℃以上のとき、ほぼ無負荷のときの絵を確かめる。
+5. `go test -bench Frame -run XXX .` で描画時間と画像の大きさを見る。目安は1枚5 ms・35 KBまで。
+
+`c.at` が返すペンは1本を使い回す。別の `c.at`、`c.disc`、`c.stick`、`c.arc` を呼んだ後は取り直すこと。
+
+無操作の判定は `GetLastInputInfo` とXInput。実機では、5秒で消灯、約0.3秒で復帰を確認した（`TestIdleOnDevice`、環境変数 `OMEN_LCD_DEVICE_TEST=1` のときだけ動く）。
+
+## 11. 再現手順
 
 ```powershell
 # 検出だけ。LCDには送らない
@@ -149,6 +167,9 @@ HPの `witmodSdkOther.dll` の `CWitmodHid_SynchronizeImage` を静的に読ん�
 # 最悪条件の負荷試験（25秒）。音の異常が出たら止まる
 .\omen-lcd-lite.exe run --fps 60 --every-frame --max-time 25s --trace trace.csv `
   --audio-state "$env:LOCALAPPDATA\LineInputLowLatency\state.json"
+
+# 送信ありとなしを45秒ずつ交互に6回比べる
+.\scripts\Compare-Audio.ps1 .\omen-lcd-lite.exe '--fps 30 --template reactor'
 
 # 音が止まった瞬間に何が動いていたかを1時間記録する
 go run ./cmd/audiowatch --out audiowatch.log --time 1h

@@ -28,10 +28,14 @@ type sensorReader struct {
 	gpu         uintptr
 	extra       *mahm
 	feed        *tempFeed
+	facts       factReader
 }
 
 func newSensorReader(o options, afterburner bool) *sensorReader {
 	r := &sensorReader{}
+	if t := findTemplate(o.template); t != nil {
+		r.facts.wanted, r.facts.cores = t.facts, t.is(usesCores)
+	}
 	r.cpuLoad() // the first call only sets the baseline
 	if nvmlInit.Find() == nil {
 		if rc, _, _ := nvmlInit.Call(); rc == 0 {

@@ -35,8 +35,10 @@
             </InfoBar.ActionButton>
         </InfoBar>
 
-        <GridView x:Name="TemplateList" Grid.Row="2" Padding="20,4,0,24" SelectionMode="Single"
-                  AutomationProperties.Name="テンプレート" SelectionChanged="SettingChanged">
+        <SelectorBar x:Name="CategoryBar" Grid.Row="2" Margin="16,0,0,0" VerticalAlignment="Top"
+                     AutomationProperties.Name="カテゴリ" SelectionChanged="CategoryChanged" />
+        <GridView x:Name="TemplateList" Grid.Row="2" Margin="0,48,0,0" Padding="20,4,0,24" SelectionMode="Single"
+                  AutomationProperties.Name="テンプレート" SelectionChanged="TemplateChanged">
             <GridView.ItemTemplate>
                 <DataTemplate x:DataType="local:TemplateItem">
                     <StackPanel Width="172" Padding="6,10" Spacing="8" ToolTipService.ToolTip="{x:Bind Description}"
@@ -44,7 +46,11 @@
                         <Border Width="156" Height="156" CornerRadius="78" Background="Black">
                             <Image Source="{x:Bind Preview, Mode=OneWay}" />
                         </Border>
-                        <TextBlock Text="{x:Bind Name}" HorizontalAlignment="Center" />
+                        <StackPanel>
+                            <TextBlock Text="{x:Bind Name}" HorizontalAlignment="Center" />
+                            <TextBlock Text="{x:Bind Kind}" HorizontalAlignment="Center" Style="{ThemeResource CaptionTextBlockStyle}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
                     </StackPanel>
                 </DataTemplate>
             </GridView.ItemTemplate>
@@ -64,7 +70,7 @@
                 </StackPanel>
                 <StackPanel Spacing="4">
                     <ComboBox x:Name="RateBox" Header="更新頻度" HorizontalAlignment="Stretch" SelectionChanged="SettingChanged" />
-                    <TextBlock Text="回数を上げるとメーターが滑らかに動き、CPUを少し多く使います。" TextWrapping="Wrap"
+                    <TextBlock x:Name="RateText" TextWrapping="Wrap"
                                Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 </StackPanel>
                 <StackPanel Spacing="4">

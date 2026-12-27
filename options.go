@@ -51,7 +51,7 @@ func parseOptions(mode string, args []string) (o options, err error) {
 	fs.StringVar(&o.helpers, "helper-exe", hpHelper, "comma separated programs to avoid")
 	fs.DurationVar(&o.helperCheck, "helper-check", 5*time.Second, "how often to look for the helper")
 	fs.DurationVar(&o.helperQuiet, "helper-quiet", 4*time.Second, "how long the helper must be idle before sending")
-	fs.StringVar(&o.device, "device", "auto", "vendor:product of the LCD, or auto")
+	fs.StringVar(&o.device, "device", "auto", "vendor:product of a known LCD, or auto")
 	fs.StringVar(&o.gpu, "gpu", "auto", "GPU name prefix for the optional Afterburner values, or auto")
 	fs.BoolVar(&o.afterburner, "afterburner", true, "use MSI Afterburner, if running, for missing values")
 	fs.StringVar(&o.cpuTempURL, "cpu-temp-url", "", "JSON page of a monitoring program on this PC that knows the CPU temperature")
@@ -59,7 +59,7 @@ func parseOptions(mode string, args []string) (o options, err error) {
 	fs.StringVar(&o.cpus, "cpus", "auto", "auto (last core), all, or a mask such as 0xC000")
 	fs.StringVar(&o.packetGap, "packet-gap", "auto", "pause between USB reports: auto or 0-50ms")
 	fs.StringVar(&o.trace, "trace", "", "write the timing of every frame to this CSV when stopping")
-	fs.DurationVar(&o.interval, "interval", 10*time.Second, "sensor interval (1s-10m)")
+	fs.DurationVar(&o.interval, "interval", 10*time.Second, "time between two pictures (1s-10m), used without fps")
 	fs.DurationVar(&o.refresh, "refresh", time.Minute, "resend an unchanged image after this time, 0 never")
 	fs.IntVar(&o.loadStep, "load-step", 5, "round usage to this many percent")
 	fs.IntVar(&o.quality, "quality", 80, "JPEG quality (30-100)")
@@ -68,7 +68,7 @@ func parseOptions(mode string, args []string) (o options, err error) {
 	fs.StringVar(&o.template, "template", "dual", "display template, see the templates command")
 	fs.StringVar(&o.colors, "colors", schemes[0].ID, "accent colors, see the colors command")
 	fs.StringVar(&o.background, "background", "", "PNG or JPEG for the image template")
-	fs.IntVar(&o.fps, "fps", 0, "pictures per second (5-60), 0 uses interval")
+	fs.IntVar(&o.fps, "fps", 60, "pictures per second (5-60), 0 uses interval")
 	fs.DurationVar(&o.sensorInterval, "sensor-interval", time.Second, "how often to read the sensors at most (500ms-1m)")
 	fs.BoolVar(&o.everyFrame, "every-frame", false, "send unchanged pictures too (load test)")
 	fs.BoolVar(&o.demo, "demo", false, "render with sample values")
@@ -85,6 +85,12 @@ func parseOptions(mode string, args []string) (o options, err error) {
 	}
 	if err = applyConfig(fs, &o); err != nil {
 		return o, err
+	}
+	// Settings that name only an interval mean it, although fps has a default.
+	set := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
+	if set["interval"] && !set["fps"] {
+		o.fps = 0
 	}
 	return o, o.validate()
 }
@@ -174,15 +180,15 @@ func (o options) validate() error {
 		return errors.New("times must not be negative")
 	case o.quality < 30 || o.quality > 100 || o.loadStep < 1 || o.loadStep > 25 || o.audioLimit < 1:
 		return errors.New("quality 30-100, load-step 1-25, audio-limit 1 or more")
-	case o.device != "auto" && pathID("vid_"+strings.Replace(strings.ToLower(o.device), ":", "&pid_", 1)) == "":
-		return errors.New("device must be auto or like 03f0:7397")
+	case o.device != "auto" && !slices.Contains(knownLCDs, strings.ToLower(o.device)):
+		return errors.New("device must be auto or one of " + strings.Join(knownLCDs, ", "))
 	}
 	return nil
 }
 
 func (o options) deviceIDs() []string {
 	if o.device == "auto" {
-		return knownLCDs
+		return testedLCDs
 	}
 	return []string{strings.ToLower(o.device)}
 }

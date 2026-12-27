@@ -18,7 +18,11 @@ public sealed partial class MainWindow : Window
     private readonly Engine engine = new();
     private readonly DispatcherTimer stateTimer = new() { Interval = TimeSpan.FromSeconds(2) };
     private readonly DispatcherTimer saveTimer = new() { Interval = TimeSpan.FromMilliseconds(300) };
+    private const string AllCategories = "すべて";
+
     private JsonObject config = [];
+    private List<TemplateItem> templates = [];
+    private TemplateItem? selected;
     private string background = "";
     private string previewed = "";
     private bool loading = true;
@@ -35,7 +39,7 @@ public sealed partial class MainWindow : Window
         {
             new("10秒ごと（最も軽い）", "interval", "10s"), new("5秒ごと", "interval", "5s"), new("1秒ごと", "interval", "1s"),
             new("毎秒5回", "fps", 5), new("毎秒10回", "fps", 10), new("毎秒15回", "fps", 15), new("毎秒24回", "fps", 24),
-            new("毎秒30回", "fps", 30), new("毎秒45回", "fps", 45), new("毎秒60回", "fps", 60),
+            new("毎秒30回", "fps", 30), new("毎秒45回", "fps", 45), new("毎秒60回（標準）", "fps", 60),
         };
         StepBox.ItemsSource = new List<Choice>
         {
@@ -70,16 +74,20 @@ public sealed partial class MainWindow : Window
         try
         {
             config = engine.LoadConfig();
-            var items = await engine.ListAsync<TemplateItem>("templates");
+            templates = await engine.ListAsync<TemplateItem>("templates");
+            selected = templates.Find(t => t.Id == (config["template"]?.ToString() ?? "dual"));
             ColorBox.ItemsSource = (await engine.ListAsync<NamedItem>("colors")).ConvertAll(c => new Choice(c.Name, "colors", c.Id));
             background = config["background"]?.ToString() ?? "";
             Select(ColorBox, "colors", "ember");
-            Select(RateBox, config["fps"]?.ToString() is null or "0" ? "interval" : "fps", "10s");
+            // Without fps, a written interval counts; the program does the same.
+            var slow = config["fps"] is { } fps ? fps.ToString() == "0" : config["interval"] != null;
+            Select(RateBox, slow ? "interval" : "fps", slow ? "10s" : "60");
             Select(StepBox, "load-step", "5");
             Select(IdleBox, "idle-off", "5m");
             Select(HelperBox, "on-helper", "wait");
-            TemplateList.ItemsSource = items;
-            TemplateList.SelectedItem = items.Find(t => t.Id == (config["template"]?.ToString() ?? "dual"));
+            foreach (var name in templates.Select(t => t.Category).Distinct().Prepend(AllCategories))
+                CategoryBar.Items.Add(new SelectorBarItem { Text = name });
+            CategoryBar.SelectedItem = CategoryBar.Items[0]; // fills the list
             loading = false;
             ShowDetails();
             ShowState();
@@ -111,11 +119,32 @@ public sealed partial class MainWindow : Window
         box.SelectedIndex = index;
     }
 
+    private void CategoryChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    {
+        var name = sender.SelectedItem?.Text ?? AllCategories;
+        var before = loading;
+        loading = true; // looking at another category changes no setting
+        TemplateList.ItemsSource = templates.FindAll(t => name == AllCategories || t.Category == name);
+        TemplateList.SelectedItem = selected;
+        loading = before;
+        if (TemplateList.SelectedItem != null) TemplateList.ScrollIntoView(selected);
+    }
+
+    private void TemplateChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (loading || TemplateList.SelectedItem is not TemplateItem t) return;
+        selected = t;
+        SettingChanged(sender, e);
+    }
+
     private static string Value(ComboBox box) => (box.SelectedItem as Choice)?.Value.ToString() ?? "";
 
     private void ShowDetails()
     {
-        BackgroundPanel.Visibility = TemplateList.SelectedItem is TemplateItem { Id: "image" } ? Visibility.Visible : Visibility.Collapsed;
+        BackgroundPanel.Visibility = selected is { Photo: true } ? Visibility.Visible : Visibility.Collapsed;
+        RateText.Text = selected is { Animated: true } && RateBox.SelectedItem is Choice { Key: "interval" }
+            ? "この表示を動かすには、毎秒5回以上を選んでください。"
+            : "回数を上げると滑らかに動き、CPUを少し多く使います。";
         BackgroundText.Text = background == "" ? "標準のグラデーション" : Path.GetFileName(background);
         ClearButton.IsEnabled = background != "";
         HelperText.Text = Value(HelperBox) switch
@@ -139,9 +168,9 @@ public sealed partial class MainWindow : Window
         try
         {
             config = engine.LoadConfig();
-            if (TemplateList.SelectedItem is TemplateItem t) config["template"] = t.Id;
+            if (selected != null) config["template"] = selected.Id;
             config["background"] = background;
-            config["fps"] = 0;
+            config["fps"] = 0; // unless the chosen rate says otherwise
             foreach (var box in new[] { ColorBox, RateBox, StepBox, IdleBox, HelperBox })
             {
                 if (box.SelectedItem is Choice c) config[c.Key] = c.Value.DeepClone();
@@ -167,7 +196,7 @@ public sealed partial class MainWindow : Window
         var wanted = Value(ColorBox) + "|" + background;
         if (wanted == previewed) return;
         var previews = await engine.PreviewsAsync(background, Value(ColorBox));
-        foreach (var item in (List<TemplateItem>)TemplateList.ItemsSource)
+        foreach (var item in templates)
         {
             if (!previews.TryGetValue(item.Id, out var data)) continue;
             var image = new BitmapImage { DecodePixelWidth = 312 };
@@ -245,6 +274,8 @@ public sealed partial class MainWindow : Window
         else if (running && kind == "OFFLINE") Show(InfoBarSeverity.Warning, "LCDに接続できません。間隔を空けて自動で試します。");
         else if (running && detail.Contains("background error")) Show(InfoBarSeverity.Warning, "背景の画像を読み込めないため、標準の背景で表示しています。");
         else if (running && detail.Contains("config error")) Show(InfoBarSeverity.Warning, "設定ファイルに誤りがあるため、前の設定で表示しています。" + After(detail, "config error:"));
+        else if (!running && kind == "STOP" && detail.StartsWith("no supported LCD"))
+            Show(InfoBarSeverity.Warning, "このPCには対応するLCDがないため、何もせず終了しました。");
         else if (!running && kind == "STOP" && !detail.StartsWith("stop requested") && !detail.StartsWith("max-time"))
             Show(InfoBarSeverity.Warning, "前回はエラーで止まりました。" + detail.Split(';')[0]);
         else Message.IsOpen = false;

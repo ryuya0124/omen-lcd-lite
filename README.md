@@ -4,8 +4,11 @@ HP OMENデスクトップのLCD（USB HID `03F0:7397`、`LCD-PUMP`）に、CPU/G
 
 - 本体はGo製の1ファイル。画像はメモリ上で作り、USBへ直接送ります。画像ファイルは作りません。
 - HPのDLL、ヘルパー、MSI Afterburnerは不要です。
-- テンプレート15種類と配色5種類。更新は10分に1回から毎秒60回まで。設定画面はWinUI 3です。
+- テンプレート79種類（かっこいい、かわいい、情報、時計、シンプル、画像）と配色5種類。うち36種類は動きます。
+- 更新は毎秒60回が標準です。10分に1回まで減らせます。数字は桁ごとに滑らかに切り替わります。設定画面はWinUI 3です。
+- PCを5分使わないとLCDを消し、触ると戻します。時間は変えられます。
 - HPのヘルパーが動いている間は送信を止めて待ちます。
+- 対応するLCDがないPCでは、何も送らず、純正のプログラムにも触れずに終了します。セットアップもインストールを中止します。
 
 ![設定画面](docs/settings.png)
 
@@ -52,6 +55,7 @@ dotnet build ui\OmenLcdLite.Settings.csproj -c Release -p:UseSharedCompilation=f
 ```
 
 テストは実機に触れません。`v1.0.0` のようなタグをpushすると、GitHub Actionsがセットアップを作り、まっさらなWindowsでインストール、更新、アンインストールを試してから公開します。
+
 ## 使い方
 
 設定画面は `OmenLcdLite.Settings.exe`（インストール後はスタートメニューの「OMEN LCD Lite」）です。変更はその場で保存され、LCDにも反映されます。閉じても表示は続きます。
@@ -60,10 +64,28 @@ dotnet build ui\OmenLcdLite.Settings.csproj -c Release -p:UseSharedCompilation=f
 |---|---|
 | `run`（既定） | 表示を続ける |
 | `once` | 1枚だけ送る |
+| `check` | 対応するLCDがあれば終了コード0、なければ8 |
 | `detect` | LCD、HPヘルパー、センサーの検出結果。LCDには送らない |
 | `templates` / `colors` | テンプレート / 配色の一覧（JSON） |
 | `render --demo --out <ファイルまたはフォルダー>` | 画像を作るだけ |
 | `reload` / `stop` | 設定の読み直し / 停止 |
+
+## テンプレート
+
+| 分類 | 数 | 例 |
+|---|---|---|
+| シンプル | 9 | `dual`、`rings`、`thin`、`dots`、`text` |
+| かっこいい | 17 | `neon`、`hud`、`speed`、`reactor`、`radar`、`matrix`、`warp`、`flame` |
+| かわいい | 19 | `cat`、`dog`、`rabbit`、`panda`、`ghost`、`hearts`、`aquarium`、`sakura` |
+| 情報たっぷり | 18 | `overview`、`tiles`、`gpu-detail`、`cores`、`network`、`power`、`system` |
+| 時計 | 12 | `analog`、`segments`、`flip`、`sky`、`calendar`、`cat-clock` |
+| 画像 | 4 | `image`、`image-clock`、`image-rings`、`image-only` |
+
+- 動物は使用率と温度で表情が変わります。使用率12%未満で眠り、70%以上で口を開け、80℃以上で汗をかきます。
+- 動くテンプレートは毎秒5回以上で動きます。それより少ないと静止した絵になります。
+- メモリ、ネットワーク、ディスク、稼働時間はWindowsから、GPUの電力・クロック・ファン・VRAMはNVIDIAのドライバーから読みます。読むのは表示中のテンプレートが使う値だけで、取れない値は `--` になります。
+
+## 設定
 
 設定は `%APPDATA%\omen-lcd-lite\config.json` に、オプション名をキーとして書きます。優先順は、コマンドライン、このファイル、インストール時の選択（プログラムと同じ場所の `defaults.json`）です。
 
@@ -71,9 +93,10 @@ dotnet build ui\OmenLcdLite.Settings.csproj -c Release -p:UseSharedCompilation=f
 |---|---|---|
 | `template` | `dual` | 表示の種類 |
 | `colors` | `ember` | 配色。`ember`、`aurora`、`omen`、`gold`、`mono` |
-| `background` | なし | `image` テンプレートの背景（PNG/JPEG、8192ピクセルまで）。読めないときは標準の背景 |
-| `fps` | `0` | 毎秒の更新回数（5〜60）。`0` は `interval` を使う |
-| `interval` | `10s` | 更新間隔（1秒〜10分） |
+| `background` | なし | 「画像」のテンプレートの背景（PNG/JPEG、8192ピクセルまで）。読めないときは標準の背景 |
+| `fps` | `60` | 毎秒の更新回数（5〜60）。`0` は `interval` を使う |
+| `interval` | `10s` | 更新間隔（1秒〜10分）。`fps` を書かずにこれだけ書いた場合も有効 |
+| `idle-off` | `5m` | PCを使わないときLCDを消すまでの時間（10秒〜24時間）。`0` は消さない |
 | `sensor-interval` | `1s` | センサーを読む最短間隔 |
 | `load-step` | `5` | 使用率を丸める単位（%） |
 | `refresh` | `1m` | 絵が同じでも送り直す間隔。`0` は送り直さない |
@@ -82,7 +105,7 @@ dotnet build ui\OmenLcdLite.Settings.csproj -c Release -p:UseSharedCompilation=f
 | `on-helper` | `wait` | HPヘルパーが動いているときの動作（下記） |
 | `helper-check` / `helper-quiet` | `5s` / `4s` | ヘルパーの確認間隔 / 休止とみなす時間 |
 | `helper-exe` | `OMENLCDDisplayHelper.exe` | 避けるプログラム（カンマ区切り） |
-| `device` | `auto` | `03f0:7397` の形式 |
+| `device` | `auto` | `auto` は実機で確認した `03f0:7397` だけ。同じプロトコルの `0416:7397`（未確認）は明示した場合だけ使う。ほかの機器は指定できない |
 | `cpu-temp-url` | なし | CPU温度をJSONで返す、このPC上のプログラムのURL（下記） |
 | `cpu-temp-key` | `cpuTemperature` | そのJSONの最上位のキー |
 | `afterburner` | `true` | 取れない値だけ、起動中のMSI Afterburnerから補う |
@@ -113,6 +136,14 @@ Windows 11では、`suspend` 中に本ツールが強制終了されてもヘル
 
 一時停止したヘルパーをほかのプログラムが再開した場合は、止め直さずに `wait` と同じ動作になります。
 
+## 無操作での消灯
+
+キーボードとマウス、XInput対応のゲームパッドを、`idle-off` の間だれも使わないと、LCDの明るさを0にして送信を止めます。触ると約0.3秒以内に気付き、明るさと絵を送り直します。
+
+- XInputに対応しないゲームパッド（DualSenseの直接接続など）だけで遊ぶと、無操作とみなします。
+- 動画を見ているだけの時間も無操作です。
+- 停止や終了のときは、消灯したままにせず明るさを戻します。
+
 ## CPU温度
 
 Windows標準の方法では取得できませんでした。次の順に探し、どちらもなければ使用率を表示します。
@@ -124,6 +155,7 @@ Windows標準の方法では取得できませんでした。次の順に探し�
 
 ## 安全のための設計
 
+- 最初にLCDを探します。機器の一覧を見るだけで、20秒待っても見つからなければ終了コード8で終わります。機種ID、表示用の区画、データ長がすべて合う機器にだけ送ります。
 - 送るのは「保存せずに1枚表示する」命令と「画面の明るさ」の命令だけです。本体への保存、ファームウェア更新、ポンプ制御は実装していません。
 - 送信が3回続けて失敗するか、LCDが見つからないときは送信をやめます。15秒後から最長5分まで間隔を延ばして試し、約1時間つながらなければ終了します。その間、状態ファイルは状態が変わったときしか書きません。
 - 動作中に設定を読み直して誤りがあれば、前の設定のまま続けます。起動できなかった理由は `status.txt` に残ります。

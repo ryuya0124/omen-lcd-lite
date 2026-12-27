@@ -17,8 +17,7 @@ type job struct {
 	start time.Time
 	force bool // send even if the picture is the same
 
-	target    sensors
-	history   *[historySize][2]uint8
+	target    *reading
 	jpg       []byte
 	unchanged bool
 	err       error
@@ -59,35 +58,35 @@ func roundTo(v float64, step int) float64 {
 // sampler reads the sensors at most once per interval, whatever the frame rate.
 func sampler(o options) func(*job) {
 	var s *sensorReader
-	var last sensors
+	var last *reading
 	var lastAt time.Time
-	history := new([historySize][2]uint8)
 	return func(j *job) {
 		if s == nil {
 			s = newSensorReader(o, o.afterburner)
 			time.Sleep(300 * time.Millisecond) // CPU load needs two readings
 		}
-		if lastAt.IsZero() || j.start.Sub(lastAt) >= o.sensorInterval {
+		if last == nil || j.start.Sub(lastAt) >= o.sensorInterval {
 			t := time.Now()
-			last, lastAt = s.read(j.start), j.start
-			last.cpuLoad, last.gpuLoad = roundTo(last.cpuLoad, o.loadStep), roundTo(last.gpuLoad, o.loadStep)
-			h := new([historySize][2]uint8)
-			copy(h[:], history[1:])
-			h[historySize-1] = [2]uint8{uint8(level(last.cpuLoad, 0, 100) / 10), uint8(level(last.gpuLoad, 0, 100) / 10)}
-			history = h
+			next := &reading{sensors: s.read(j.start)}
+			s.facts.read(j.start, s.gpu, s.nvml, next)
+			next.cpuLoad, next.gpuLoad = roundTo(next.cpuLoad, o.loadStep), roundTo(next.gpuLoad, o.loadStep)
+			if last != nil {
+				next.history = last.history
+			}
+			next.push()
+			last, lastAt = next, j.start
 			j.sensorTime = time.Since(t)
 		}
-		j.target, j.history = last, history
+		j.target = last
 	}
 }
-
 func newPipeline(o options, r *renderer) *pipeline {
 	c := func() chan *job { return make(chan *job, maxInFlight) }
 	p := &pipeline{sensor: c(), render: c(), usb: c(), done: c(), release: make(chan handover), released: make(chan error)}
 	go stage(p.sensor, p.render, sampler(o))
 	go stage(p.render, p.usb, func(j *job) {
 		t := time.Now()
-		j.jpg, j.err = r.frame(j.target, j.start, j.history, j.force || o.everyFrame)
+		j.jpg, j.err = r.frame(j.target, j.start, j.force || o.everyFrame)
 		j.unchanged = j.err == nil && j.jpg == nil
 		j.renderTime = time.Since(t)
 	})

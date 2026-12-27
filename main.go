@@ -50,6 +50,12 @@ func main() {
 	}
 	var special func() error // commands that work without a valid config file
 	switch mode {
+	case "check":
+		if _, err := findLCD(testedLCDs); err != nil {
+			fmt.Fprintln(out, err)
+			os.Exit(exitDevice)
+		}
+		return
 	case "version":
 		special = func() error { _, err := fmt.Fprintln(out, version); return err }
 	case "setup":
@@ -90,7 +96,7 @@ func main() {
 	case "run", "once":
 		os.Exit(runLocked(mode, args, o))
 	default:
-		fmt.Fprintln(out, "commands: run (default), once, detect, templates, colors, render, reload, stop, version, setup, unsetup")
+		fmt.Fprintln(out, "commands: run (default), once, check, detect, templates, colors, render, reload, stop, version, setup, unsetup")
 		os.Exit(exitUsage)
 	}
 	if err != nil {
@@ -183,41 +189,67 @@ func detect(o options, w io.Writer) error {
 }
 
 // sample takes one reading; CPU load needs two points in time.
-func sample(o options, afterburner bool) sensors {
+func sample(o options, afterburner bool) (r reading) {
 	s := newSensorReader(o, afterburner)
 	defer s.close()
+	now := time.Now()
+	s.facts.read(now, s.gpu, s.nvml, &r) // the first call sets the baseline of rates
 	time.Sleep(500 * time.Millisecond)
-	return s.read(time.Now())
+	now = time.Now()
+	r.sensors = s.read(now)
+	s.facts.read(now, s.gpu, s.nvml, &r)
+	return r
+}
+
+// demoReading holds plausible values for previews.
+func demoReading() reading {
+	r := reading{sensors: sensors{58, 35, 44, 62}, threads: 16}
+	r.facts = facts{
+		factRAM: 46, factRAMUsed: 14.7, factRAMTotal: 32, factVRAM: 58, factVRAMUsed: 9.3, factVRAMTotal: 16,
+		factPower: 214, factPowerLimit: 360, factClock: 2610, factFan: 42, factDown: 12.4e6, factUp: 1.8e6,
+		factDisk: 63, factDiskFree: 689, factDiskTotal: 1863, factUptime: 324, factProcesses: 286, factThreads: 4310,
+	}
+	h := new(history)
+	for i := range h {
+		x := float64(i)
+		h[i] = moment{
+			[2]uint8{uint8(35 + 15*math.Sin(x/7)), uint8(60 + 20*math.Sin(x/11+1))},
+			[2]uint8{uint8(58 + 8*math.Sin(x/9)), uint8(44 + 5*math.Sin(x/14))},
+			[2]float32{float32(8e6 + 6e6*math.Sin(x/6)*math.Sin(x/17)), float32(1.2e6 + 0.9e6*math.Sin(x/8))},
+		}
+	}
+	r.history = h
+	for i := range r.threads {
+		r.cores[i] = uint8(20 + 70*rnd(i, 5))
+	}
+	return r
 }
 
 // renderPreview writes one picture, or one per template when out is a folder.
 func renderPreview(o options) error {
-	var s sensors
-	history := new([historySize][2]uint8)
+	var r reading
 	now := time.Now()
 	if o.demo {
-		s = sensors{58, 35, 44, 62}
+		r = demoReading()
 		now = time.Date(2026, 1, 2, 10, 9, 36, 0, time.Local)
-		for i := range history {
-			x := float64(i)
-			history[i] = [2]uint8{uint8(35 + 15*math.Sin(x/7)), uint8(60 + 20*math.Sin(x/11+1))}
-		}
 	} else {
-		s = sample(o, o.afterburner)
+		r = sample(o, o.afterburner)
+		r.push()
 	}
+	o.fps = 0 // still pictures
 	list, folder := []template{*findTemplate(o.template)}, false
 	if i, err := os.Stat(o.out); err == nil && i.IsDir() {
 		list, folder = templates, true
 	}
 	for _, t := range list {
 		o.template = t.ID
-		r, err := newRenderer(o)
+		p, err := newRenderer(o)
 		if err != nil {
 			return err
 		}
-		b, err := r.frame(s, now, history, true)
-		if r.warning != "" {
-			err = errors.New(r.warning)
+		b, err := p.frame(&r, now, true)
+		if p.warning != "" {
+			err = errors.New(p.warning)
 		}
 		if err != nil {
 			return err
@@ -254,6 +286,10 @@ func runLocked(mode string, args []string, o options) int {
 		a.reload, err = newSignal(reloadName)
 	}
 	defer func() { a.helper.resume() }()
+	if err == nil && !a.present(lcdPatience) {
+		status("STOP " + reasonNoLCD)
+		return exitDevice
+	}
 	var reason string
 	for err == nil {
 		if reason, err = a.run(); reason != reasonReload {
@@ -290,7 +326,31 @@ func idleCheck(dark bool, left time.Duration) time.Duration {
 	return min(max(left, 200*time.Millisecond), 5*time.Second)
 }
 
-const reasonReload = "reload"
+const (
+	reasonReload = "reload"
+	reasonNoLCD  = "no supported LCD on this PC"
+
+	// lcdPatience covers USB devices that appear late after the logon.
+	lcdPatience = 20 * time.Second
+)
+
+// present looks for the LCD before anything else happens: no sensor is read and
+// no other program is touched on a PC without it. It only lists devices.
+func (a *app) present(patience time.Duration) bool {
+	for begin := time.Now(); ; {
+		if _, err := findLCD(a.o.deviceIDs()); err == nil {
+			return true
+		}
+		if a.once || time.Since(begin) >= patience {
+			return false
+		}
+		select {
+		case <-a.stop:
+			return false
+		case <-time.After(min(5*time.Second, patience)):
+		}
+	}
+}
 
 type stats struct {
 	samples, frames, unchanged, late, packets, jpegBytes, yields, pauses, darkened int
@@ -422,12 +482,15 @@ func (a *app) run() (string, error) {
 				if (errors.Is(j.err, errNoLCD) || fails >= maxConsecutiveErrors) && !link.start(time.Now(), j.err) {
 					return "", stopError{exitDevice, j.err.Error()}
 				}
+				if link.err != nil {
+					a.helper.resume() // nothing to protect without the LCD
+				}
 			}
 		case <-timer.C:
 		}
 
 		now := time.Now()
-		if helper != nil && !now.Before(nextCheck) {
+		if helper != nil && (busy || link.err == nil) && !now.Before(nextCheck) {
 			nextCheck = now.Add(a.o.helperCheck)
 			busy = helper.active(now)
 			if busy && a.o.onHelper == onHelperSuspend && helper.pause() {
@@ -504,15 +567,16 @@ func (a *app) run() (string, error) {
 			} else {
 				a.stats.late++ // drop pictures instead of queueing them
 			}
-			if nextSample = nextSample.Add(period); nextSample.Before(now) {
-				nextSample = now.Add(period)
+			// A late wakeup is made up for, but never by more than one picture.
+			if nextSample = nextSample.Add(period); now.Sub(nextSample) > period {
+				nextSample = now
 			}
 		}
 		if a.o.maxTime > 0 && now.Sub(a.begin) >= a.o.maxTime {
 			return "max-time reached", nil
 		}
 		wake := nextSample
-		if busy || (helper != nil && nextCheck.Before(wake)) {
+		if busy || (helper != nil && link.err == nil && nextCheck.Before(wake)) {
 			wake = nextCheck
 		}
 		if a.o.idleOff > 0 && !busy && nextIdle.Before(wake) {

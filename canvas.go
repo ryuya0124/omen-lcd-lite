@@ -17,7 +17,6 @@ import (
 	"golang.org/x/image/font/gofont/gobold"
 	"golang.org/x/image/font/gofont/goregular"
 	"golang.org/x/image/font/opentype"
-	"golang.org/x/image/math/fixed"
 	"golang.org/x/sys/windows"
 )
 
@@ -67,11 +66,15 @@ const (
 	light weight = iota
 	regular
 	bold
+	tech // narrow and technical
+	mono
+	comic
 )
 
 // fontFiles are the Windows fonts for each weight. They are read from the PC,
 // not distributed. The built-in Go fonts replace missing ones.
-var fontFiles = [...]string{light: "segoeuil.ttf", regular: "segoeui.ttf", bold: "seguisb.ttf"}
+var fontFiles = [...]string{light: "segoeuil.ttf", regular: "segoeui.ttf", bold: "seguisb.ttf",
+	tech: "bahnschrift.ttf", mono: "consolab.ttf", comic: "comicbd.ttf"}
 
 type faceKey struct {
 	weight weight
@@ -93,40 +96,45 @@ type ringPixel struct {
 type canvas struct {
 	img, background *image.RGBA
 	cpu, gpu        rgba
-	fonts           [len(fontFiles)]*opentype.Font
 	faces           map[faceKey]font.Face
 	rings           map[ringKey][]ringPixel
+	unit            rgba // of the small signs behind numbers
+	surface
 }
 
 func newCanvas(s *scheme) (*canvas, error) {
-	c := &canvas{cpu: s.cpu, gpu: s.gpu, faces: map[faceKey]font.Face{}, rings: map[ringKey][]ringPixel{}}
+	c := &canvas{cpu: s.cpu, gpu: s.gpu, faces: map[faceKey]font.Face{}, rings: map[ringKey][]ringPixel{}, unit: gray}
+	c.glyphs, c.texts, c.levels = map[glyphKey]*glyph{}, map[spot]*shownText{}, map[spot]*shownLevel{}
 	bounds := image.Rect(0, 0, lcdSize, lcdSize)
 	c.img, c.background = image.NewRGBA(bounds), image.NewRGBA(bounds)
 	draw.Draw(c.background, bounds, image.Black, image.Point{}, draw.Src)
 	return c, nil
 }
 
-func (c *canvas) font(w weight) *opentype.Font {
-	if c.fonts[w] != nil {
-		return c.fonts[w]
+// fonts are parsed once for all canvases.
+var fonts [len(fontFiles)]*opentype.Font
+
+func loadFont(w weight) *opentype.Font {
+	if fonts[w] != nil {
+		return fonts[w]
 	}
 	if dir, err := windows.GetWindowsDirectory(); err == nil {
 		if b, err := os.ReadFile(filepath.Join(dir, "Fonts", fontFiles[w])); err == nil {
-			c.fonts[w], _ = opentype.Parse(b)
+			fonts[w], _ = opentype.Parse(b)
 		}
 	}
-	if c.fonts[w] == nil {
+	if fonts[w] == nil {
 		data := goregular.TTF
-		if w == bold {
+		if w != light && w != regular {
 			data = gobold.TTF
 		}
 		f, err := opentype.Parse(data)
 		if err != nil {
 			panic(err) // the fonts are built in
 		}
-		c.fonts[w] = f
+		fonts[w] = f
 	}
-	return c.fonts[w]
+	return fonts[w]
 }
 
 // gradientBackground is shown by the image template without a picture.
@@ -180,14 +188,18 @@ func (c *canvas) loadBackground(path string) error {
 	return nil
 }
 
-func (c *canvas) clear() { copy(c.img.Pix, c.background.Pix) }
+func (c *canvas) clear() {
+	copy(c.img.Pix, c.background.Pix)
+	c.unit = gray
+	c.moving = false
+}
 
 func (c *canvas) face(w weight, size int) font.Face {
 	k := faceKey{w, size}
 	if f := c.faces[k]; f != nil {
 		return f
 	}
-	f, err := opentype.NewFace(c.font(w), &opentype.FaceOptions{Size: float64(size), DPI: 72, Hinting: font.HintingNone})
+	f, err := opentype.NewFace(loadFont(w), &opentype.FaceOptions{Size: float64(size), DPI: 72, Hinting: font.HintingNone})
 	if err != nil {
 		panic(err) // only for invalid options
 	}
@@ -197,12 +209,6 @@ func (c *canvas) face(w weight, size int) font.Face {
 
 func (c *canvas) measure(w weight, size int, s string) int {
 	return font.MeasureString(c.face(w, size), s).Round()
-}
-
-// textAt draws s from x with its baseline at y.
-func (c *canvas) textAt(x, y, size int, w weight, col rgba, s string) {
-	d := font.Drawer{Dst: c.img, Src: image.NewUniform(col), Face: c.face(w, size), Dot: fixed.P(x, y)}
-	d.DrawString(s)
 }
 
 // text draws s centered on x.
@@ -224,11 +230,11 @@ func (c *canvas) value(x, y, size int, w weight, col rgba, s string) {
 	case "%":
 		small := max(size*11/20, 18)
 		left := x - (n+c.measure(regular, small, unit)+size/20)/2
-		c.textAt(left, y, size, w, col, digits)
-		c.textAt(left+n+size/20, y, small, regular, gray, unit)
+		c.live(spot{x, y, size, 0}, left, y, size, w, col, digits)
+		c.live(spot{x, y, size, 1}, left+n+size/20, y, small, regular, c.unit, unit)
 	default:
-		c.textAt(x-n/2, y, size, w, col, digits)
-		c.textAt(x-n/2+n+size/40, y-size*26/100, size*64/100, regular, gray, unit)
+		c.live(spot{x, y, size, 0}, x-n/2, y, size, w, col, digits)
+		c.live(spot{x, y, size, 2}, x-n/2+n+size/40, y-size*26/100, size*64/100, regular, c.unit, unit)
 	}
 }
 

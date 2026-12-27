@@ -18,8 +18,12 @@ const (
 
 var errNoLCD = errors.New("supported LCD not available")
 
-// knownLCDs lists vendor:product IDs that use this protocol.
-var knownLCDs = []string{"03f0:7397", "0416:7397"}
+// The program works only with these LCDs. The second one uses the same protocol
+// in HP's software, but was never tried, so it must be asked for.
+var (
+	testedLCDs = []string{"03f0:7397"}
+	knownLCDs  = []string{"03f0:7397", "0416:7397"}
+)
 
 var (
 	hidInterface = windows.GUID{Data1: 0x4d1e55b2, Data2: 0xf16f, Data3: 0x11cf, Data4: [8]byte{0x88, 0xcb, 0x00, 0x11, 0x11, 0x00, 0x00, 0x30}}

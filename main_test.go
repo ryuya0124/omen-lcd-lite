@@ -53,21 +53,110 @@ func testRenderer(t testing.TB, args ...string) *renderer {
 
 func TestTemplates(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)
-	history := new([historySize][2]uint8)
 	for _, tpl := range templates {
-		r := testRenderer(t, "--template", tpl.ID)
-		for _, s := range []sensors{{57, 30, 41, 100}, noSensors()} {
-			b, err := r.frame(s, now, history, true)
+		r := testRenderer(t, "--template", tpl.ID, "--fps", "0")
+		full := demoReading()
+		full.sensors = sensors{95, 100, 90, 100}
+		full.push()
+		for _, s := range []*reading{&full, {sensors: noSensors(), facts: noFacts()}} {
+			b, err := r.frame(s, now, true)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if c, err := jpeg.DecodeConfig(bytes.NewReader(b)); err != nil || c.Width != lcdSize || c.Height != lcdSize {
 				t.Fatalf("%s: config=%+v err=%v", tpl.ID, c, err)
 			}
-			if b, _ = r.frame(s, now, history, false); b != nil {
+			if b, _ = r.frame(s, now, false); b != nil {
 				t.Errorf("%s: unchanged picture was encoded again", tpl.ID)
 			}
 		}
+	}
+}
+
+func TestAnimation(t *testing.T) {
+	r := testRenderer(t, "--template", "neon")
+	now, s := time.Unix(1_800_000_000, 0), demoReading()
+	s.sensors = noSensors() // the first moments after the start
+	for i := range 30 {
+		if i == 10 {
+			s.sensors = sensors{50, 40, 50, 60}
+		}
+		if b, err := r.frame(&s, now.Add(time.Duration(i)*time.Second/30), false); b == nil || err != nil {
+			t.Fatalf("picture %d: nothing new, %v", i, err)
+		}
+	}
+	if !(r.spin[0] > 0 && r.spin[1] > r.spin[0]) {
+		t.Errorf("spin %v", r.spin)
+	}
+	ids := map[string]bool{}
+	for _, tpl := range templates {
+		if ids[tpl.ID] || tpl.Category == "" || tpl.Name == "" {
+			t.Errorf("bad entry %q", tpl.ID)
+		}
+		ids[tpl.ID] = true
+	}
+}
+
+func TestWithoutLCD(t *testing.T) {
+	o, err := parseOptions("run", []string{"--config", os.DevNull})
+	if err != nil {
+		t.Fatal(err)
+	}
+	o.device = "ffff:ffff" // does not exist
+	if a := (&app{o: o}); a.present(0) || a.helper != nil {
+		t.Error("must do nothing without the LCD")
+	}
+	for _, id := range []string{"046d:c52b", "zz"} {
+		if _, err := parseOptions("run", []string{"--config", os.DevNull, "--device", id}); err == nil {
+			t.Errorf("accepted the unknown device %s", id)
+		}
+	}
+}
+
+func TestNumbersChangeSmoothly(t *testing.T) {
+	r := testRenderer(t, "--template", "dual")
+	now, s := time.Unix(1_800_000_000, 0), reading{sensors: sensors{50, 20, 40, 20}, facts: noFacts()}
+	pictures := map[int]string{}
+	for i := range 60 {
+		if i == 20 {
+			s.cpuTemp = 51 // moves no gauge
+		}
+		b, err := r.frame(&s, now.Add(time.Duration(i)*time.Second/30), false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if b != nil {
+			pictures[i] = string(b)
+		}
+	}
+	different := map[string]bool{}
+	for i, p := range pictures {
+		if i >= 20 {
+			different[p] = true
+		}
+	}
+	if len(different) < 8 || pictures[45] != "" {
+		t.Errorf("%d different pictures for one digit", len(different))
+	}
+}
+
+func TestFacts(t *testing.T) {
+	o, err := parseOptions("run", []string{"--config", os.DevNull, "--template", "system"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := sample(o, false)
+	for _, f := range []fact{factRAM, factRAMUsed, factRAMTotal, factDisk, factDiskFree, factUptime, factProcesses} {
+		if r.facts[f] <= 0 {
+			t.Errorf("fact %d: %v", f, r.facts[f])
+		}
+	}
+	if r.facts[factPower] != -1 {
+		t.Error("read a value that the template does not show")
+	}
+	o.template = "cores"
+	if r = sample(o, false); r.threads == 0 {
+		t.Error("no cores")
 	}
 }
 
@@ -80,7 +169,7 @@ func TestEasingSettles(t *testing.T) {
 		if i >= 10 {
 			target.cpuLoad = 80
 		}
-		b, err := r.frame(target, now.Add(time.Duration(i)*time.Second/30), nil, false)
+		b, err := r.frame(&reading{sensors: target}, now.Add(time.Duration(i)*time.Second/30), false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -190,13 +279,29 @@ func TestOptions(t *testing.T) {
 	}
 }
 
+func TestDefaultRate(t *testing.T) {
+	for _, c := range []struct {
+		args []string
+		want time.Duration
+	}{{nil, time.Second / 60}, {[]string{"--interval", "5s"}, 5 * time.Second}, {[]string{"--interval", "5s", "--fps", "15"}, time.Second / 15}, {[]string{"--fps", "0"}, 10 * time.Second}} {
+		o, err := parseOptions("run", append([]string{"--config", os.DevNull}, c.args...))
+		if err != nil || o.period() != c.want {
+			t.Errorf("%v: %v %v", c.args, o.period(), err)
+		}
+	}
+}
+
 func BenchmarkFrame(b *testing.B) {
 	for _, tpl := range templates {
 		b.Run(tpl.ID, func(b *testing.B) {
 			r := testRenderer(b, "--template", tpl.ID)
+			s, now, size := demoReading(), time.Unix(1_800_000_000, 0), 0
 			for b.Loop() {
-				_, _ = r.frame(sensors{57, 30, 41, 35}, time.Time{}, new([historySize][2]uint8), true)
+				now = now.Add(time.Second / 30)
+				p, _ := r.frame(&s, now, true)
+				size = max(size, len(p))
 			}
+			b.ReportMetric(float64(size)/1000, "kB")
 		})
 	}
 }
