@@ -187,7 +187,9 @@ func detect(o options, w io.Writer) error {
 		fmt.Fprintf(w, "sensors (Afterburner %v): CPU %s %s, GPU %s %s\n", extra, orDash(label(s.cpuTemp, "C")), orDash(label(s.cpuLoad, "%")), orDash(label(s.gpuTemp, "C")), orDash(label(s.gpuLoad, "%")))
 	}
 	stayOutOfTheWay()
-	fmt.Fprintf(w, "CPUs: audio prefers 0x%X, this program uses 0x%X\n", audioCPUs(strings.Split(o.audioPrograms, ",")), placeOnCore(o))
+	sound := newAudioWatch(o.audioPrograms)
+	defer sound.close()
+	fmt.Fprintf(w, "CPUs: audio prefers 0x%X, this program uses 0x%X\n", sound.cpus(time.Now()), placeOnCore(o, sound))
 	return err
 }
 
@@ -429,7 +431,10 @@ func (a *app) record(j *job) {
 
 func (a *app) run() (string, error) {
 	stayOutOfTheWay()
-	mask, nextCores := placeOnCore(a.o), time.Now().Add(coreCheck)
+	sound := newAudioWatch(a.o.audioPrograms)
+	mask, moved, ended := placeOnCore(a.o, sound), make(chan uint64), make(chan struct{})
+	defer close(ended)
+	go followAudio(a.o, sound, mask, moved, ended)
 	r, err := newRenderer(a.o)
 	if err != nil {
 		return "", err
@@ -460,7 +465,7 @@ func (a *app) run() (string, error) {
 			_ = pipe.yield(screenOn) // do not leave a dark screen behind
 		}
 	}()
-	state, fails := "", 0
+	state, fails, moves := "", 0, false
 	var link offline
 	var stuck time.Time
 	timer := time.NewTimer(0)
@@ -494,16 +499,12 @@ func (a *app) run() (string, error) {
 					a.helper.resume() // nothing to protect without the LCD
 				}
 			}
+		case mask = <-moved:
+			moves = true
 		case <-timer.C:
 		}
 
 		now := time.Now()
-		if !now.Before(nextCores) {
-			nextCores = now.Add(coreCheck)
-			if m := placeOnCore(a.o); m != mask {
-				mask, state = m, "" // the audio moved
-			}
-		}
 		if helper != nil && (busy || link.err == nil) && !now.Before(nextCheck) {
 			nextCheck = now.Add(a.o.helperCheck)
 			busy = helper.active(now)
@@ -554,8 +555,8 @@ func (a *app) run() (string, error) {
 		} else if link.err != nil {
 			s = "OFFLINE " + link.err.Error() + ";"
 		}
-		if s != state {
-			state = s
+		if s != state || moves {
+			state, moves = s, false
 			a.status(fmt.Sprintf("%s pid=%d cpus=0x%X template=%s period=%s%s", s, os.Getpid(), mask, a.o.template, period, a.note))
 			a.note = ""
 		}
