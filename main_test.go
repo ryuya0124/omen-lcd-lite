@@ -31,29 +31,59 @@ func TestPackets(t *testing.T) {
 	}
 }
 
-func TestRender(t *testing.T) {
-	r, err := newRenderer(80)
+func testRenderer(t testing.TB, args ...string) *renderer {
+	o, err := parseOptions("run", append([]string{"--config", os.DevNull}, args...))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, s := range []sensors{{57, 30, 41, 100}, noSensors()} {
-		b, err := r.jpeg(newView(s, 5, "12:34"))
+	r, err := newRenderer(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+func TestTemplates(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	history := new([historySize][2]uint8)
+	for _, tpl := range templates {
+		r := testRenderer(t, "--template", tpl.ID)
+		for _, s := range []sensors{{57, 30, 41, 100}, noSensors()} {
+			b, err := r.frame(s, now, history, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if c, err := jpeg.DecodeConfig(bytes.NewReader(b)); err != nil || c.Width != lcdSize || c.Height != lcdSize {
+				t.Fatalf("%s: config=%+v err=%v", tpl.ID, c, err)
+			}
+			if b, _ = r.frame(s, now, history, false); b != nil {
+				t.Errorf("%s: unchanged picture was encoded again", tpl.ID)
+			}
+		}
+	}
+}
+
+func TestEasingSettles(t *testing.T) {
+	r := testRenderer(t, "--template", "dual", "--fps", "30")
+	now := time.Unix(1_800_000_000, 0)
+	frames := 0
+	for i := range 120 {
+		target := sensors{50, 20, 40, 20}
+		if i >= 10 {
+			target.cpuLoad = 80
+		}
+		b, err := r.frame(target, now.Add(time.Duration(i)*time.Second/30), nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if c, err := jpeg.DecodeConfig(bytes.NewReader(b)); err != nil || c.Width != lcdSize || c.Height != lcdSize {
-			t.Fatalf("config=%+v err=%v", c, err)
+		if b != nil {
+			frames++
 		}
 	}
-}
-
-func TestViewRounding(t *testing.T) {
-	a, b := newView(sensors{57.2, 31, 41, 9}, 5, ""), newView(sensors{56.8, 29, 41.4, 11}, 5, "")
-	if a != b || a.cpuLoad != "30%" || a.cpuTemp != "57°" {
-		t.Fatalf("%+v %+v", a, b)
+	if frames < 10 || frames > 60 {
+		t.Errorf("%d pictures for one change", frames)
 	}
 }
-
 func sharedMemory(names []string, gpus ...string) []byte {
 	const size, gpuSize = 1324, 1304
 	b := make([]byte, 32+size*len(names)+gpuSize*len(gpus))
@@ -139,12 +169,12 @@ func TestOptions(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write(`{"interval":"10s","quality":70,"on-helper":"exit","clock":true}`)
+	write(`{"interval":"10s","quality":70,"on-helper":"exit","template":"clock"}`)
 	o, err := parseOptions("run", []string{"--config", p, "--quality", "90"})
-	if err != nil || o.interval != 10*time.Second || o.quality != 90 || o.onHelper != onHelperExit || !o.clock {
+	if err != nil || o.interval != 10*time.Second || o.quality != 90 || o.onHelper != onHelperExit || o.template != "clock" {
 		t.Fatalf("%+v %v", o, err)
 	}
-	for _, bad := range []string{`{"nope":1}`, `{"interval":"1ms"}`, `{"on-helper":"x"}`, `{"device":"zz"}`, `{`} {
+	for _, bad := range []string{`{"nope":1}`, `{"interval":"1ms"}`, `{"on-helper":"x"}`, `{"device":"zz"}`, `{"fps":61}`, `{"template":"x"}`, `{`} {
 		write(bad)
 		if _, err := parseOptions("run", []string{"--config", p}); err == nil {
 			t.Errorf("accepted %s", bad)
@@ -153,19 +183,15 @@ func TestOptions(t *testing.T) {
 }
 
 func BenchmarkFrame(b *testing.B) {
-	r, err := newRenderer(80)
-	if err != nil {
-		b.Fatal(err)
-	}
-	var buf [reportSize]byte
-	for b.Loop() {
-		jpg, _ := r.jpeg(view{"57°", "30%", "41°", "35%", ""})
-		for i := range packetCount(len(jpg)) {
-			fillPacket(&buf, jpg, i)
-		}
+	for _, tpl := range templates {
+		b.Run(tpl.ID, func(b *testing.B) {
+			r := testRenderer(b, "--template", tpl.ID)
+			for b.Loop() {
+				_, _ = r.frame(sensors{57, 30, 41, 35}, time.Time{}, new([historySize][2]uint8), true)
+			}
+		})
 	}
 }
-
 func TestQuietCore(t *testing.T) {
 	if m := quietCore([]cpuCore{{0x3, 0}, {0xC, 0}, {0xC000, 0}}); m != 0xC000 {
 		t.Errorf("desktop: %x", m)

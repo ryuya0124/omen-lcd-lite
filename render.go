@@ -2,102 +2,78 @@ package main
 
 import (
 	"bytes"
-	"fmt"
-	"image"
 	"image/color"
-	"image/draw"
-	"image/jpeg"
 	"math"
-
-	"golang.org/x/image/font"
-	"golang.org/x/image/font/gofont/gobold"
-	"golang.org/x/image/font/gofont/goregular"
-	"golang.org/x/image/font/opentype"
-	"golang.org/x/image/math/fixed"
+	"time"
 )
 
-const lcdSize = 480
+type rgba = color.RGBA
 
-var (
-	cpuColor = color.RGBA{255, 90, 60, 255}
-	gpuColor = color.RGBA{70, 190, 255, 255}
-	barColor = color.RGBA{45, 48, 56, 255}
-)
+// easing is the time constant of moving gauges.
+const easing = 180 * time.Millisecond
 
-// view is what the screen shows. Equal views need no new image.
-type view struct{ cpuTemp, cpuLoad, gpuTemp, gpuLoad, foot string }
-
-func newView(s sensors, loadStep int, foot string) view {
-	step := func(v float64) float64 { return math.Round(v/float64(loadStep)) * float64(loadStep) }
-	return view{format(s.cpuTemp, "°"), format(step(s.cpuLoad), "%"), format(s.gpuTemp, "°"), format(step(s.gpuLoad), "%"), foot}
-}
-
-func format(v float64, unit string) string {
-	if math.IsNaN(v) {
-		return "--"
-	}
-	return fmt.Sprintf("%.0f%s", v, unit)
-}
-
-// renderer reuses its image, fonts and output buffer.
+// renderer turns samples into JPEG pictures. It alternates between two output
+// buffers, so one picture can be sent while the next one is encoded.
 type renderer struct {
-	quality                 int
-	name, value, load, foot font.Face
-	background, img         *image.RGBA
-	out                     bytes.Buffer
+	canvas   *canvas
+	template *template
+	quality  int
+	animate  bool
+
+	shown   sensors
+	shownAt time.Time
+	last    view
+	out     [2]bytes.Buffer
+	next    int
 }
 
-func newRenderer(quality int) (*renderer, error) {
-	r := &renderer{quality: quality}
-	bold, err := opentype.Parse(gobold.TTF)
+func newRenderer(o options) (*renderer, error) {
+	c, err := newCanvas()
 	if err != nil {
 		return nil, err
 	}
-	regular, err := opentype.Parse(goregular.TTF)
-	if err != nil {
-		return nil, err
-	}
-	for _, f := range []struct {
-		dst  *font.Face
-		font *opentype.Font
-		size float64
-	}{{&r.name, bold, 30}, {&r.value, bold, 72}, {&r.load, regular, 32}, {&r.foot, regular, 28}} {
-		if *f.dst, err = opentype.NewFace(f.font, &opentype.FaceOptions{Size: f.size, DPI: 72, Hinting: font.HintingFull}); err != nil {
+	r := &renderer{canvas: c, template: findTemplate(o.template), quality: o.quality, animate: o.period() <= 200*time.Millisecond, shown: noSensors()}
+	if r.template.ID == "image" && o.background != "" {
+		if err := c.loadBackground(o.background); err != nil {
 			return nil, err
 		}
 	}
-	bounds := image.Rect(0, 0, lcdSize, lcdSize)
-	r.background, r.img = image.NewRGBA(bounds), image.NewRGBA(bounds)
-	draw.Draw(r.background, bounds, image.Black, image.Point{}, draw.Src)
-	text(r.background, r.name, cpuColor, 140, 150, "CPU")
-	text(r.background, r.name, gpuColor, 340, 150, "GPU")
 	return r, nil
 }
 
-func text(dst draw.Image, f font.Face, c color.Color, center, baseline int, s string) {
-	d := font.Drawer{Dst: dst, Src: image.NewUniform(c), Face: f}
-	d.Dot = fixed.Point26_6{X: fixed.I(center) - d.MeasureString(s)/2, Y: fixed.I(baseline)}
-	d.DrawString(s)
+// ease moves the gauges towards the target and stops there exactly, so a
+// settled display produces no further pictures.
+func (r *renderer) ease(target sensors, now time.Time) {
+	k := 1.0
+	if r.animate && !r.shownAt.IsZero() {
+		k = 1 - math.Exp(-float64(now.Sub(r.shownAt))/float64(easing))
+	}
+	step := func(from *float64, to float64) {
+		if math.IsNaN(*from) || math.IsNaN(to) || math.Abs(to-*from) < 0.4 {
+			*from = to
+			return
+		}
+		*from += (to - *from) * k
+	}
+	step(&r.shown.cpuTemp, target.cpuTemp)
+	step(&r.shown.cpuLoad, target.cpuLoad)
+	step(&r.shown.gpuTemp, target.gpuTemp)
+	step(&r.shown.gpuLoad, target.gpuLoad)
+	r.shownAt = now
 }
 
-// jpeg returns the encoded view. The slice is valid until the next call.
-func (r *renderer) jpeg(v view) ([]byte, error) {
-	copy(r.img.Pix, r.background.Pix)
-	half := func(x int, temp, load string, c color.RGBA) {
-		text(r.img, r.value, color.White, x, 232, temp)
-		text(r.img, r.load, color.Gray{0xd0}, x, 284, load)
-		bar := image.Rect(x-75, 302, x+75, 314)
-		draw.Draw(r.img, bar, image.NewUniform(barColor), image.Point{}, draw.Src)
-		var pct int
-		if _, err := fmt.Sscanf(load, "%d%%", &pct); err == nil {
-			bar.Max.X = bar.Min.X + 150*min(pct, 100)/100
-			draw.Draw(r.img, bar, image.NewUniform(c), image.Point{}, draw.Src)
-		}
+// frame returns nil when the picture would be the same as the previous one.
+// The slice stays valid until the call after the next one.
+func (r *renderer) frame(target sensors, now time.Time, history *[historySize][2]uint8, force bool) ([]byte, error) {
+	r.ease(target, now)
+	v := r.template.view(target, r.shown, now, history)
+	if v == r.last && !force {
+		return nil, nil
 	}
-	half(140, v.cpuTemp, v.cpuLoad, cpuColor)
-	half(340, v.gpuTemp, v.gpuLoad, gpuColor)
-	text(r.img, r.foot, color.Gray{0x90}, lcdSize/2, 380, v.foot)
-	r.out.Reset()
-	err := jpeg.Encode(&r.out, r.img, &jpeg.Options{Quality: r.quality})
-	return r.out.Bytes(), err
+	r.canvas.clear()
+	r.template.draw(r.canvas, &v)
+	b, err := r.canvas.encode(&r.out[r.next], r.quality)
+	r.next ^= 1
+	r.last = v
+	return b, err
 }

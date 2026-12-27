@@ -19,9 +19,10 @@ const (
 
 type options struct {
 	config, onHelper, helpers, device, gpu, cpus, audio, status, trace, out string
-	interval, refresh, helperCheck, helperQuiet, maxTime, packetGap         time.Duration
-	quality, loadStep, audioLimit                                           int
-	clock, afterburner                                                      bool
+	template, background, packetGap                                         string
+	interval, refresh, helperCheck, helperQuiet, maxTime, sensorInterval    time.Duration
+	quality, loadStep, audioLimit, fps                                      int
+	afterburner, everyFrame, demo                                           bool
 }
 
 func appFile(root func() (string, error), name string) string {
@@ -43,13 +44,18 @@ func parseOptions(mode string, args []string) (o options, err error) {
 	fs.StringVar(&o.gpu, "gpu", "auto", "GPU name prefix for the optional Afterburner values, or auto")
 	fs.BoolVar(&o.afterburner, "afterburner", true, "use MSI Afterburner, if running, for missing values")
 	fs.StringVar(&o.cpus, "cpus", "auto", "auto (last core), all, or a mask such as 0xC000")
-	fs.DurationVar(&o.packetGap, "packet-gap", 5*time.Millisecond, "pause between USB reports (0-50ms)")
+	fs.StringVar(&o.packetGap, "packet-gap", "auto", "pause between USB reports: auto or 0-50ms")
 	fs.StringVar(&o.trace, "trace", "", "write the timing of every frame to this CSV when stopping")
 	fs.DurationVar(&o.interval, "interval", 10*time.Second, "sensor interval (1s-10m)")
 	fs.DurationVar(&o.refresh, "refresh", time.Minute, "resend an unchanged image after this time, 0 never")
 	fs.IntVar(&o.loadStep, "load-step", 5, "round usage to this many percent")
 	fs.IntVar(&o.quality, "quality", 80, "JPEG quality (30-100)")
-	fs.BoolVar(&o.clock, "clock", false, "show HH:MM")
+	fs.StringVar(&o.template, "template", "dual", "display template, see the templates command")
+	fs.StringVar(&o.background, "background", "", "PNG or JPEG for the image template")
+	fs.IntVar(&o.fps, "fps", 0, "pictures per second (5-60), 0 uses interval")
+	fs.DurationVar(&o.sensorInterval, "sensor-interval", time.Second, "how often to read the sensors at most (500ms-1m)")
+	fs.BoolVar(&o.everyFrame, "every-frame", false, "send unchanged pictures too (load test)")
+	fs.BoolVar(&o.demo, "demo", false, "render with sample values")
 	fs.DurationVar(&o.maxTime, "max-time", 0, "stop after this time, 0 means no limit")
 	fs.StringVar(&o.audio, "audio-state", "", "optional LineInputLowLatency state.json to guard")
 	fs.IntVar(&o.audioLimit, "audio-limit", 1, "stop when late+resync grows by this many")
@@ -80,6 +86,9 @@ func applyConfig(fs *flag.FlagSet, o *options) error {
 	if err != nil {
 		return err
 	}
+	if len(b) == 0 {
+		return nil
+	}
 	var values map[string]any
 	if err := json.Unmarshal(b, &values); err != nil {
 		return fmt.Errorf("config: %w", err)
@@ -104,6 +113,11 @@ func (o options) validate() error {
 	if _, err := parseCPUs(o.cpus); err != nil {
 		return err
 	}
+	if o.packetGap != "auto" {
+		if g, err := time.ParseDuration(o.packetGap); err != nil || g < 0 || g > 50*time.Millisecond {
+			return errors.New("packet-gap must be auto or 0-50ms")
+		}
+	}
 	switch {
 	case o.onHelper != onHelperWait && o.onHelper != onHelperExit && o.onHelper != onHelperForce:
 		return errors.New("on-helper must be wait, exit or force")
@@ -111,8 +125,12 @@ func (o options) validate() error {
 		return errors.New("interval must be 1s-10m")
 	case !between(o.helperCheck, 500*time.Millisecond, 10*time.Second) || !between(o.helperQuiet, 2*time.Second, time.Minute):
 		return errors.New("helper-check must be 500ms-10s and helper-quiet 2s-1m")
-	case !between(o.packetGap, 0, 50*time.Millisecond):
-		return errors.New("packet-gap must be 0-50ms")
+	case o.fps != 0 && (o.fps < 5 || o.fps > 60):
+		return errors.New("fps must be 0 or 5-60")
+	case !between(o.sensorInterval, 500*time.Millisecond, time.Minute):
+		return errors.New("sensor-interval must be 500ms-1m")
+	case findTemplate(o.template) == nil:
+		return fmt.Errorf("unknown template %q", o.template)
 	case o.refresh < 0 || o.maxTime < 0:
 		return errors.New("times must not be negative")
 	case o.quality < 30 || o.quality > 100 || o.loadStep < 1 || o.loadStep > 25 || o.audioLimit < 1:
@@ -128,4 +146,25 @@ func (o options) deviceIDs() []string {
 		return knownLCDs
 	}
 	return []string{strings.ToLower(o.device)}
+}
+
+// period is the time between two pictures.
+func (o options) period() time.Duration {
+	if o.fps > 0 {
+		return time.Second / time.Duration(o.fps)
+	}
+	return o.interval
+}
+
+// gap spreads the reports of one picture over at most a third of the period.
+func (o options) gap(size int) time.Duration {
+	if o.packetGap != "auto" {
+		g, _ := time.ParseDuration(o.packetGap)
+		return g
+	}
+	g := min(o.period()/3/time.Duration(max(packetCount(size), 1)), 5*time.Millisecond)
+	if g < time.Millisecond {
+		return 0 // shorter than the timer resolution
+	}
+	return g
 }

@@ -3,68 +3,84 @@ package main
 import (
 	"errors"
 	"fmt"
+	"math"
 	"runtime"
 	"time"
 )
 
-// job travels sensor -> render -> USB. Each stage has its own OS thread, so a
-// slow driver call never blocks the others. Only one job is in flight.
-type job struct {
-	start  time.Time
-	force  bool // send even if the picture is the same
-	footer string
+// maxInFlight lets one picture be encoded while the previous one is sent.
+const maxInFlight = 2
 
-	view      view
-	unchanged bool
+// job travels sensor -> render -> USB. Each stage has its own OS thread, so a
+// slow driver call never blocks the others.
+type job struct {
+	start time.Time
+	force bool // send even if the picture is the same
+
+	target    sensors
+	history   *[historySize][2]uint8
 	jpg       []byte
+	unchanged bool
 	err       error
 
 	sensorTime, renderTime, sendTime time.Duration
 }
 
 type pipeline struct {
-	sensor, render, usb chan *job
-	done                chan *job
-	release, released   chan struct{}
+	sensor, render, usb, done chan *job
+	release, released         chan struct{}
 }
 
 func stage(in <-chan *job, out chan<- *job, work func(*job)) {
 	runtime.LockOSThread()
+	defer close(out)
 	for j := range in {
-		if j.err == nil && !j.unchanged {
+		if j.err == nil {
 			work(j)
 		}
 		out <- j
 	}
-	close(out)
+}
+
+func roundTo(v float64, step int) float64 {
+	return math.Round(v/float64(step)) * float64(step)
+}
+
+// sampler reads the sensors at most once per interval, whatever the frame rate.
+func sampler(o options) func(*job) {
+	var s *sensorReader
+	var last sensors
+	var lastAt time.Time
+	history := new([historySize][2]uint8)
+	return func(j *job) {
+		if s == nil {
+			s = newSensorReader(o.gpu, o.afterburner)
+			time.Sleep(300 * time.Millisecond) // CPU load needs two readings
+		}
+		if lastAt.IsZero() || j.start.Sub(lastAt) >= o.sensorInterval {
+			t := time.Now()
+			last, lastAt = s.read(j.start), j.start
+			last.cpuLoad, last.gpuLoad = roundTo(last.cpuLoad, o.loadStep), roundTo(last.gpuLoad, o.loadStep)
+			h := new([historySize][2]uint8)
+			copy(h[:], history[1:])
+			h[historySize-1] = [2]uint8{uint8(level(last.cpuLoad, 0, 100) / 10), uint8(level(last.gpuLoad, 0, 100) / 10)}
+			history = h
+			j.sensorTime = time.Since(t)
+		}
+		j.target, j.history = last, history
+	}
 }
 
 func newPipeline(o options, r *renderer) *pipeline {
-	p := &pipeline{
-		sensor: make(chan *job, 1), render: make(chan *job, 1), usb: make(chan *job, 1), done: make(chan *job, 1),
-		release: make(chan struct{}), released: make(chan struct{}),
-	}
-	go func() {
-		s := newSensorReader(o.gpu, o.afterburner)
-		defer s.close()
-		stage(p.sensor, p.render, func(j *job) {
-			t := time.Now()
-			j.view = newView(s.read(j.start), o.loadStep, j.footer)
-			j.sensorTime = time.Since(t)
-		})
-	}()
-	go func() {
-		var last view
-		stage(p.render, p.usb, func(j *job) {
-			if j.unchanged = !j.force && j.view == last; j.unchanged {
-				return
-			}
-			t := time.Now()
-			j.jpg, j.err = r.jpeg(j.view)
-			j.renderTime = time.Since(t)
-			last = j.view
-		})
-	}()
+	c := func() chan *job { return make(chan *job, maxInFlight) }
+	p := &pipeline{sensor: c(), render: c(), usb: c(), done: c(), release: make(chan struct{}), released: make(chan struct{})}
+	go stage(p.sensor, p.render, sampler(o))
+	go stage(p.render, p.usb, func(j *job) {
+		t := time.Now()
+		j.jpg, j.err = r.frame(j.target, j.start, j.history, j.force || o.everyFrame)
+		j.unchanged = j.err == nil && j.jpg == nil
+		j.renderTime = time.Since(t)
+	})
 	go p.runUSB(o)
 	return p
 }
@@ -92,7 +108,7 @@ func (p *pipeline) runUSB(o options) {
 					}
 				}
 				if j.err == nil {
-					if j.err = lcd.show(j.jpg, o.packetGap); j.err != nil {
+					if j.err = lcd.show(j.jpg, o.gap(len(j.jpg))); j.err != nil {
 						drop()
 					}
 				}
@@ -107,4 +123,20 @@ func (p *pipeline) runUSB(o options) {
 func (p *pipeline) yield() {
 	p.release <- struct{}{}
 	<-p.released
+}
+
+// stop drains the workers and closes the LCD between two pictures.
+func (p *pipeline) stop() {
+	close(p.sensor)
+	limit := time.After(3 * time.Second)
+	for {
+		select {
+		case _, ok := <-p.done:
+			if !ok {
+				return
+			}
+		case <-limit:
+			return
+		}
+	}
 }

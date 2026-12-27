@@ -2,21 +2,25 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
 
 const (
-	mutexName = `Local\OmenLcdLite`
-	stopName  = `Local\OmenLcdLiteStop`
+	mutexName  = `Local\OmenLcdLite`
+	stopName   = `Local\OmenLcdLiteStop`
+	reloadName = `Local\OmenLcdLiteReload`
 
 	exitFailure = 1
 	exitUsage   = 2
@@ -50,15 +54,19 @@ func main() {
 	}
 	switch mode {
 	case "stop":
-		err = signalStop()
+		err = signal(stopName)
+	case "reload":
+		err = signal(reloadName)
+	case "templates":
+		err = json.NewEncoder(out).Encode(templates)
 	case "detect":
 		err = detect(o, out)
 	case "render":
 		err = renderPreview(o)
 	case "run", "once":
-		os.Exit(runLocked(mode == "once", o))
+		os.Exit(runLocked(mode, args, o))
 	default:
-		fmt.Fprintln(out, "commands: run (default), once, detect, render, stop")
+		fmt.Fprintln(out, "commands: run (default), once, detect, templates, render, reload, stop")
 		os.Exit(exitUsage)
 	}
 	if err != nil {
@@ -80,13 +88,45 @@ func console() io.Writer {
 	return io.Discard
 }
 
-func signalStop() error {
-	h, err := windows.OpenEvent(windows.EVENT_MODIFY_STATE, false, windows.StringToUTF16Ptr(stopName))
+func signal(name string) error {
+	h, err := windows.OpenEvent(windows.EVENT_MODIFY_STATE, false, windows.StringToUTF16Ptr(name))
 	if err != nil {
 		return errors.New("not running")
 	}
 	defer windows.CloseHandle(h)
 	return windows.SetEvent(h)
+}
+
+// newSignal creates an event that the same user can set without elevation,
+// even when this process runs as administrator.
+func newSignal(name string) (<-chan struct{}, error) {
+	user, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil {
+		return nil, err
+	}
+	sd, err := windows.SecurityDescriptorFromString("D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GA;;;" + user.User.Sid.String() + ")S:(ML;;NW;;;ME)")
+	if err != nil {
+		return nil, err
+	}
+	sa := windows.SecurityAttributes{SecurityDescriptor: sd}
+	sa.Length = uint32(unsafe.Sizeof(sa))
+	h, err := windows.CreateEvent(&sa, 0, 0, windows.StringToUTF16Ptr(name))
+	if err != nil {
+		return nil, err
+	}
+	c := make(chan struct{}, 1)
+	go func() {
+		for {
+			if _, err := windows.WaitForSingleObject(h, windows.INFINITE); err != nil {
+				return
+			}
+			select {
+			case c <- struct{}{}:
+			default:
+			}
+		}
+	}()
+	return c, nil
 }
 
 // detect reports what would be used. It sends nothing to the LCD.
@@ -102,23 +142,11 @@ func detect(o options, w io.Writer) error {
 	busy := h.active(time.Now())
 	fmt.Fprintf(w, "HP helper: processes=%d active=%v\n", len(h.cycles), busy)
 	for _, extra := range []bool{false, true} {
-		v := newView(sample(o, extra), 1, "")
-		fmt.Fprintf(w, "sensors (Afterburner %v): CPU %s %s, GPU %s %s\n", extra, v.cpuTemp, v.cpuLoad, v.gpuTemp, v.gpuLoad)
+		s := sample(o, extra)
+		fmt.Fprintf(w, "sensors (Afterburner %v): CPU %s %s, GPU %s %s\n", extra, orDash(label(s.cpuTemp, "C")), orDash(label(s.cpuLoad, "%")), orDash(label(s.gpuTemp, "C")), orDash(label(s.gpuLoad, "%")))
 	}
 	fmt.Fprintf(w, "CPU mask: 0x%X\n", stayOutOfTheWay(o.cpus))
 	return err
-}
-
-func renderPreview(o options) error {
-	r, err := newRenderer(o.quality)
-	if err != nil {
-		return err
-	}
-	b, err := r.jpeg(newView(sample(o, o.afterburner), o.loadStep, footer(o, time.Now())))
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(o.out, b, 0o644)
 }
 
 // sample takes one reading; CPU load needs two points in time.
@@ -129,14 +157,47 @@ func sample(o options, afterburner bool) sensors {
 	return s.read(time.Now())
 }
 
-func footer(o options, now time.Time) string {
-	if o.clock {
-		return now.Format("15:04")
+// renderPreview writes one picture, or one per template when out is a folder.
+func renderPreview(o options) error {
+	var s sensors
+	history := new([historySize][2]uint8)
+	now := time.Now()
+	if o.demo {
+		s = sensors{58, 35, 44, 62}
+		now = time.Date(2026, 1, 2, 10, 9, 36, 0, time.Local)
+		for i := range history {
+			x := float64(i)
+			history[i] = [2]uint8{uint8(35 + 15*math.Sin(x/7)), uint8(60 + 20*math.Sin(x/11+1))}
+		}
+	} else {
+		s = sample(o, o.afterburner)
 	}
-	return ""
+	list, folder := []template{*findTemplate(o.template)}, false
+	if i, err := os.Stat(o.out); err == nil && i.IsDir() {
+		list, folder = templates, true
+	}
+	for _, t := range list {
+		o.template = t.ID
+		r, err := newRenderer(o)
+		if err != nil {
+			return err
+		}
+		b, err := r.frame(s, now, history, true)
+		if err != nil {
+			return err
+		}
+		file := o.out
+		if folder {
+			file = filepath.Join(o.out, t.ID+".jpg")
+		}
+		if err := os.WriteFile(file, b, 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
-func runLocked(once bool, o options) int {
+func runLocked(mode string, args []string, o options) int {
 	mutex, err := windows.CreateMutex(nil, true, windows.StringToUTF16Ptr(mutexName))
 	if err != nil { // includes ERROR_ALREADY_EXISTS
 		return exitRunning
@@ -146,8 +207,22 @@ func runLocked(once bool, o options) int {
 	status := func(s string) {
 		_ = os.WriteFile(o.status, []byte(time.Now().Format("2006-01-02T15:04:05 ")+s+"\r\n"), 0o644)
 	}
-	a := &app{o: o, once: once, status: status}
-	reason, err := a.run()
+	a := &app{o: o, once: mode == "once", status: status, begin: time.Now()}
+	if a.stop, err = newSignal(stopName); err == nil {
+		a.reload, err = newSignal(reloadName)
+	}
+	var reason string
+	for err == nil {
+		if reason, err = a.run(); reason != reasonReload {
+			break
+		}
+		if n, e := parseOptions(mode, args); e == nil { // keep the old options on errors
+			n.status, n.trace = o.status, o.trace
+			a.o = n
+		} else {
+			a.note = " config error: " + e.Error()
+		}
+	}
 	code := 0
 	if err != nil {
 		code, reason = exitFailure, err.Error()
@@ -163,23 +238,30 @@ func runLocked(once bool, o options) int {
 	return code
 }
 
+const reasonReload = "reload"
+
 type stats struct {
-	samples, frames, unchanged, packets, jpegBytes, yields int
-	maxSensor, maxRender, maxSend                          time.Duration
+	samples, frames, unchanged, late, packets, jpegBytes, yields int
+	sensor, render, send, maxSensor, maxRender, maxSend          time.Duration
 }
 
 func (s stats) String() string {
-	return fmt.Sprintf("samples=%d frames=%d unchanged=%d packets=%d jpegBytes=%d yields=%d maxSensor=%s maxRender=%s maxSend=%s",
-		s.samples, s.frames, s.unchanged, s.packets, s.jpegBytes, s.yields,
-		s.maxSensor.Round(10*time.Microsecond), s.maxRender.Round(10*time.Microsecond), s.maxSend.Round(10*time.Microsecond))
+	us := func(d time.Duration) time.Duration { return d.Round(10 * time.Microsecond) }
+	n := time.Duration(max(s.frames, 1))
+	return fmt.Sprintf("samples=%d frames=%d unchanged=%d skipped=%d packets=%d jpegBytes=%d yields=%d avgRender=%s avgSend=%s maxSensor=%s maxRender=%s maxSend=%s",
+		s.samples, s.frames, s.unchanged, s.late, s.packets, s.jpegBytes, s.yields, us(s.render/n), us(s.send/n), us(s.maxSensor), us(s.maxRender), us(s.maxSend))
 }
 
 type app struct {
-	o      options
-	once   bool
-	status func(string)
-	stats  stats
-	trace  strings.Builder
+	o            options
+	once         bool
+	status       func(string)
+	stop, reload <-chan struct{}
+	helper       *helperWatch
+	begin        time.Time
+	note         string
+	stats        stats
+	trace        strings.Builder
 }
 
 func (a *app) record(j *job) {
@@ -192,6 +274,8 @@ func (a *app) record(j *job) {
 		s.unchanged++
 	} else if j.err == nil {
 		s.frames++
+		s.render += j.renderTime
+		s.send += j.sendTime
 		s.packets += packetCount(len(j.jpg))
 		s.jpegBytes += len(j.jpg)
 	}
@@ -203,51 +287,38 @@ func (a *app) record(j *job) {
 
 func (a *app) run() (string, error) {
 	mask := stayOutOfTheWay(a.o.cpus)
-	event, err := windows.CreateEvent(nil, 1, 0, windows.StringToUTF16Ptr(stopName))
-	if err != nil {
-		return "", err
-	}
-	stop := make(chan struct{})
-	go func() {
-		_, _ = windows.WaitForSingleObject(event, windows.INFINITE)
-		close(stop)
-	}()
-	r, err := newRenderer(a.o.quality)
+	r, err := newRenderer(a.o)
 	if err != nil {
 		return "", err
 	}
 	pipe := newPipeline(a.o, r)
+	defer pipe.stop()
 	audio := newAudioGuard(a.o.audio, a.o.audioLimit)
-	var helper *helperWatch
-	if a.o.onHelper != onHelperForce {
-		helper = newHelperWatch(strings.Split(a.o.helpers, ","), a.o.helperQuiet, time.Now())
+	if a.o.onHelper == onHelperForce {
+		a.helper = nil
+	} else if a.helper == nil {
+		a.helper = newHelperWatch(strings.Split(a.o.helpers, ","), a.o.helperQuiet, time.Now())
 	}
+	helper, period := a.helper, a.o.period()
 
-	begin := time.Now()
-	nextCheck, nextSample := begin, begin.Add(time.Second)
+	started := time.Now()
+	nextCheck, nextSample := started, started
 	var shownAt time.Time // zero: the screen content is unknown
-	var flying *job
-	busy, wasBusy := helper != nil && len(helper.cycles) > 0, false
+	flying := 0
+	var lastStart time.Time
+	busy, wasBusy := false, false
 	state, fails := "", 0
 	timer := time.NewTimer(0)
-	finish := func() { // leave the LCD between two pictures, never inside one
-		if flying != nil {
-			select {
-			case <-pipe.done:
-			case <-time.After(3 * time.Second):
-			}
-		}
-	}
 	for {
 		select {
-		case <-stop:
-			finish()
+		case <-a.stop:
 			return "stop requested", nil
+		case <-a.reload:
+			return reasonReload, nil
 		case j := <-pipe.done:
-			flying = nil
+			flying--
 			a.record(j)
-			switch {
-			case j.err == nil:
+			if j.err == nil {
 				fails = 0
 				if !j.unchanged {
 					shownAt = j.start
@@ -255,7 +326,7 @@ func (a *app) run() (string, error) {
 				if a.once {
 					return "once ok", nil
 				}
-			default:
+			} else {
 				shownAt = time.Time{}
 				if fails++; a.once || errors.Is(j.err, errNoLCD) || fails >= maxConsecutiveErrors {
 					return "", stopError{exitDevice, j.err.Error()}
@@ -268,45 +339,50 @@ func (a *app) run() (string, error) {
 		if helper != nil && !now.Before(nextCheck) {
 			nextCheck = now.Add(a.o.helperCheck)
 			busy = helper.active(now)
-			if busy && a.o.onHelper == onHelperExit && now.Sub(begin) > a.o.helperQuiet {
-				finish()
+			if busy && a.o.onHelper == onHelperExit && now.Sub(started) > a.o.helperQuiet {
 				return "", stopError{exitHelper, "HP helper is active"}
 			}
+			if !busy && wasBusy {
+				nextSample, wasBusy = now, false
+			}
+			if reason := audio.check(); reason != "" {
+				return "", stopError{exitAudio, reason}
+			}
 		}
-		if busy && !wasBusy && flying == nil {
+		if busy && !wasBusy && flying == 0 {
 			if state != "" {
 				a.stats.yields++
 			}
 			pipe.yield()
 			shownAt, wasBusy = time.Time{}, true
 		}
-		if !busy && wasBusy {
-			nextSample, wasBusy = now, false
-		}
 		if s := map[bool]string{true: "WAIT HP helper is active", false: "RUN"}[busy]; s != state {
 			state = s
-			a.status(fmt.Sprintf("%s pid=%d cpus=0x%X", s, os.Getpid(), mask))
+			a.status(fmt.Sprintf("%s pid=%d cpus=0x%X template=%s period=%s%s", s, os.Getpid(), mask, a.o.template, period, a.note))
+			a.note = ""
 		}
-		if flying != nil && now.Sub(flying.start) > 15*time.Second {
+		if flying > 0 && now.Sub(lastStart) > 15*time.Second {
 			return "", stopError{exitDevice, "a worker is stuck"}
 		}
-		if !busy && flying == nil && !now.Before(nextSample) {
-			nextSample = now.Add(a.o.interval)
-			if reason := audio.check(); reason != "" {
-				return "", stopError{exitAudio, reason}
+		if !busy && !now.Before(nextSample) {
+			if flying < maxInFlight {
+				pipe.sensor <- &job{start: now, force: shownAt.IsZero() || (a.o.refresh > 0 && now.Sub(shownAt) >= a.o.refresh)}
+				flying++
+				lastStart = now
+			} else {
+				a.stats.late++ // drop pictures instead of queueing them
 			}
-			flying = &job{start: now, footer: footer(a.o, now),
-				force: shownAt.IsZero() || (a.o.refresh > 0 && now.Sub(shownAt) >= a.o.refresh)}
-			pipe.sensor <- flying
+			if nextSample = nextSample.Add(period); nextSample.Before(now) {
+				nextSample = now.Add(period)
+			}
 		}
-		if a.o.maxTime > 0 && now.Sub(begin) >= a.o.maxTime {
-			finish()
+		if a.o.maxTime > 0 && now.Sub(a.begin) >= a.o.maxTime {
 			return "max-time reached", nil
 		}
 		wake := nextSample
-		if helper != nil && (busy || nextCheck.Before(wake)) {
+		if busy || (helper != nil && nextCheck.Before(wake)) {
 			wake = nextCheck
 		}
-		timer.Reset(max(time.Until(wake), 20*time.Millisecond))
+		timer.Reset(max(time.Until(wake), 0))
 	}
 }
