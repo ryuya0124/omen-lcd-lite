@@ -16,6 +16,7 @@ var carTemplates = []template{
 	{"car-classic", cars, "クラシックメーター", "メッキの縁のメーター。CPUとGPUを交互に表示", usesBoth | pages, 0, drawCarClassic},
 	{"car-digital", cars, "デジタルダッシュ", "80年代風の光るバーとデジタル数字", usesBoth, 0, drawCarDigital},
 	{"car-ev", cars, "EVメーター", "電力を大きく示す、電気自動車風の計器", usesBoth | animated, factMask(factPower, factPowerLimit), drawCarEV},
+	{"car-twin", cars, "2連メーター", "CPUとGPUの大きなメーターを左右に並べた計器盤", usesBoth, 0, drawCarTwin},
 	{"car-triple", cars, "3連メーター", "温度2つと電力の追加メーター", usesBoth, factMask(factPower, factPowerLimit), drawCarTriple},
 	{"car-night", cars, "ナイトドライブ", "夕日へ走る道。忙しいほど速い", usesBoth | animated, 0, drawCarNight},
 	{"car-hyper", cars, "ハイパーカー", "左がCPU、右がGPUの光る羽根", usesBoth, 0, drawCarHyper},
@@ -212,6 +213,50 @@ func drawCarEV(c *canvas, v *view) {
 		x := 162 + 156*i
 		c.text(x, 322, 40, regular, []rgba{cold, warm}[i], s[i].name)
 		c.temperature(&s[i], x, 386, 76, 146, regular)
+	}
+}
+
+func drawCarTwin(c *canvas, v *view) {
+	s := c.sides(v)
+	const r, start, sweep = 117, -120.0, 240.0
+	c.still(func() {
+		c.wash(hex(0x1A1D23), hex(0x08090B))
+		for i := range s {
+			x := 121 + 238*i
+			fx := float64(x)
+			c.halo(x, 240, r-5, 10, func(at float64) rgba { // the metal rim
+				k := 0.5 + 0.5*math.Cos(4*math.Pi*at+0.7)
+				return mix(hex(0x3A3E46), hex(0xE6EAF0), k*k)
+			})
+			c.disc(fx, 240, r-10, hex(0x050608))
+			c.arc(fx, 240, r-31, 5, start+sweep*0.8, sweep*0.2, red)
+			c.marks(marks{x, 240, r - 27, start, sweep, 5, 4, 4, white, red, 38, 33, tech, func(i int) string { return strconv.Itoa(2 * i) }})
+			c.text(134+212*i, 104, 44, tech, s[i].col, s[i].name)
+		}
+	})
+	// shift lights for the busier one
+	const n = 13
+	most := max(s[0].loadLevel, s[1].loadLevel)
+	for i := range n {
+		at := float64(i) / (n - 1)
+		x, y := polar(240, 240, 222, -36+72*at)
+		col := traffic(at)
+		if i*1000 < most*n {
+			c.glow(x, y, 18, col, 0.5)
+			c.disc(x, y, 7, col)
+		} else {
+			c.disc(x, y, 7, scale(col, 18, 100))
+		}
+	}
+	for i := range s {
+		x := 121 + 238*i
+		c.arc(float64(x), 240, r-17, 9, start, sweep, scale(s[i].col, 18, 100))
+		if s[i].loadLevel > 0 {
+			c.arc(float64(x), 240, r-17, 9, start, sweep*s[i].part(), s[i].col)
+		}
+		c.temperature(&s[i], x-3, 330, 62, 104, tech)
+		c.usage(&s[i], 142+196*i, 408, 54, 124, tech)
+		c.pointer(x, 240, 86, 8, start+sweep*s[i].part(), hex(0xFF3020), 1)
 	}
 }
 
