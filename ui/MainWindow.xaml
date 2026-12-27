@@ -70,6 +70,16 @@
                     </StackPanel>
                 </StackPanel>
                 <StackPanel Spacing="4">
+                    <ComboBox x:Name="BackdropBox" Header="暗い部分の色" HorizontalAlignment="Stretch" SelectionChanged="SettingChanged" />
+                    <TextBlock Text="このLCDは黒が灰色っぽく見えます。深い色を敷くと目立ちません。" TextWrapping="Wrap"
+                               Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+                <StackPanel Spacing="4">
+                    <ComboBox x:Name="LightBox" Header="画面の明るさ" HorizontalAlignment="Stretch" SelectionChanged="SettingChanged" />
+                    <TextBlock Text="下げるほど、黒の浮きも弱くなります。" TextWrapping="Wrap"
+                               Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+                <StackPanel Spacing="4">
                     <ComboBox x:Name="RateBox" Header="更新頻度" HorizontalAlignment="Stretch" SelectionChanged="SettingChanged" />
                     <TextBlock x:Name="RateText" TextWrapping="Wrap"
                                Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />

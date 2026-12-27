@@ -65,7 +65,8 @@ dotnet build ui\OmenLcdLite.Settings.csproj -c Release -p:UseSharedCompilation=f
 | `load-step` | `5` | 使用率を丸める単位（%） |
 | `refresh` | `1m` | 絵が同じでも送り直す間隔。`0` は送り直さない |
 | `quality` | `80` | JPEG品質 |
-| `brightness` | `100` | 画面の明るさ（10〜100%）。接続時と約1分ごとに送る |
+| `backdrop` | `color` | 暗い部分。`color` は深い色を敷いて液晶の黒浮きを隠す。`black` は黒のまま。画像のテンプレートには使わない |
+| `brightness` | `80` | 画面の明るさ（10〜100%）。接続時と約1分ごとに送る |
 | `on-helper` | `wait` | HPヘルパーが動いているときの動作（下記） |
 | `helper-check` / `helper-quiet` | `5s` / `4s` | ヘルパーの確認間隔 / 休止とみなす時間 |
 | `helper-exe` | `OMENLCDDisplayHelper.exe` | 避けるプログラム（カンマ区切り） |

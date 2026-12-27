@@ -43,6 +43,11 @@ public sealed partial class MainWindow : Window
             new("毎秒5回", "fps", 5), new("毎秒10回", "fps", 10), new("毎秒15回", "fps", 15), new("毎秒24回", "fps", 24),
             new("毎秒30回（標準）", "fps", 30), new("毎秒45回", "fps", 45), new("毎秒60回", "fps", 60),
         };
+        BackdropBox.ItemsSource = new List<Choice> { new("深い色を敷く（標準）", "backdrop", "color"), new("黒のまま", "backdrop", "black") };
+        LightBox.ItemsSource = new List<Choice>
+        {
+            new("100%", "brightness", 100), new("80%（標準）", "brightness", 80), new("60%", "brightness", 60), new("40%", "brightness", 40), new("20%", "brightness", 20),
+        };
         FadeBox.ItemsSource = new List<Choice>
         {
             new("すぐに変える", "fade", "0s"), new("速い（0.2秒）", "fade", "200ms"), new("標準（0.4秒）", "fade", "400ms"),
@@ -92,6 +97,8 @@ public sealed partial class MainWindow : Window
             // Without fps, a written interval counts; the program does the same.
             var slow = config["fps"] is { } fps ? fps.ToString() == "0" : config["interval"] != null;
             Select(RateBox, slow ? "interval" : "fps", slow ? "10s" : "30");
+            Select(BackdropBox, "backdrop", "color");
+            Select(LightBox, "brightness", "80");
             Select(FadeBox, "fade", "400ms");
             Select(StepBox, "load-step", "5");
             Select(IdleBox, "idle-off", "5m");
@@ -199,7 +206,7 @@ public sealed partial class MainWindow : Window
             config["background"] = background;
             config["variant"] = 1;
             config["fps"] = 0; // unless the chosen rate says otherwise
-            foreach (var box in new[] { ColorBox, VariantBox, RateBox, FadeBox, StepBox, CoreBox, IdleBox, HelperBox })
+            foreach (var box in new[] { ColorBox, VariantBox, BackdropBox, LightBox, RateBox, FadeBox, StepBox, CoreBox, IdleBox, HelperBox })
             {
                 if (box.SelectedItem is Choice c) config[c.Key] = c.Value.DeepClone();
             }
@@ -221,11 +228,11 @@ public sealed partial class MainWindow : Window
 
     private async Task LoadPreviewsAsync()
     {
-        var wanted = Value(ColorBox) + "|" + background;
+        var wanted = Value(ColorBox) + "|" + Value(BackdropBox) + "|" + background;
         var variant = VariantBox.SelectedIndex + 1;
         var chosen = variant > 0 && selected != null ? selected.Id + variant : "";
         if (wanted == previewed && (chosen == "" || chosen == previewedVariant)) return;
-        var previews = await engine.PreviewsAsync(background, Value(ColorBox), selected?.Id ?? "dual", Math.Max(variant, 1).ToString());
+        var previews = await engine.PreviewsAsync(background, Value(ColorBox), Value(BackdropBox), selected?.Id ?? "dual", Math.Max(variant, 1).ToString());
         foreach (var item in templates)
         {
             if (wanted == previewed && item != selected) continue;

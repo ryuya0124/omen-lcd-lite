@@ -74,12 +74,12 @@ internal sealed class Engine
     }
 
     /// <summary>Renders every template with sample values and returns the JPEG data by ID.</summary>
-    public async Task<Dictionary<string, byte[]>> PreviewsAsync(string background, string colors, string template, string variant)
+    public async Task<Dictionary<string, byte[]>> PreviewsAsync(string background, string colors, string backdrop, string template, string variant)
     {
         var dir = Directory.CreateTempSubdirectory("omen-lcd-lite-").FullName;
         try
         {
-            var (code, output) = await RunAsync("render", "--demo", "--out", dir, "--background", background, "--colors", colors,
+            var (code, output) = await RunAsync("render", "--demo", "--out", dir, "--background", background, "--colors", colors, "--backdrop", backdrop,
                 "--template", template, "--variant", variant);
             if (code != 0) throw new InvalidOperationException(output);
             return Directory.GetFiles(dir, "*.jpg").ToDictionary(f => Path.GetFileNameWithoutExtension(f)!, File.ReadAllBytes);

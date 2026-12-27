@@ -47,6 +47,9 @@ func newRenderer(o options) (*renderer, error) {
 		// A change must end before the next reading starts another one.
 		c.fade = min(o.fade, o.sensorInterval-50*time.Millisecond)
 	}
+	if o.backdrop == backdropColor && !r.template.is(photo) {
+		e.under, e.lifted = newBackdrop(findScheme(o.colors)), make([]byte, 4*lcdSize*lcdSize)
+	}
 	if r.template.is(photo) {
 		if o.background != "" {
 			if err := c.loadBackground(o.background); err != nil {

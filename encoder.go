@@ -20,6 +20,8 @@ type encoder struct {
 	half   [2][64]uint32
 	dc, ac [2][256]huffman
 	before []byte // the pixels of the previous picture
+	under  []byte // the backdrop, or nothing
+	lifted []byte // tiles together with the backdrop
 	tiles  [tilesPerRow * tilesPerRow]tile
 	ready  bool
 
@@ -120,7 +122,12 @@ func (e *encoder) encode(out []byte, img *image.RGBA) []byte {
 			at := i/tilesPerRow*tileSize*img.Stride + i%tilesPerRow*tileSize*4
 			if e.differs(img.Pix, at) || !e.ready {
 				e.changed++
-				e.compute(t, img.Pix[at:])
+				pix := img.Pix[at:]
+				if e.under != nil {
+					lift(e.lifted[at:], pix, e.under[at:])
+					pix = e.lifted[at:]
+				}
+				e.compute(t, pix)
 			}
 		}
 		for k := range t.blocks {

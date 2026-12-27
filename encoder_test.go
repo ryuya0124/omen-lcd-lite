@@ -81,6 +81,7 @@ func TestEncoderKeepsUp(t *testing.T) {
 			t.Fatal(err)
 		}
 		fresh, _ := newEncoder(80)
+		fresh.under, fresh.lifted = r.encoder.under, make([]byte, 4*lcdSize*lcdSize)
 		if !bytes.Equal(b, fresh.encode(nil, r.canvas.img)) {
 			t.Fatalf("picture %d differs from one without memory", i)
 		}
@@ -115,4 +116,19 @@ func BenchmarkEncoder(b *testing.B) {
 			out = r.encoder.encode(out[:0], r.canvas.img)
 		}
 	})
+}
+
+func TestBackdrop(t *testing.T) {
+	under := newBackdrop(&schemes[0])
+	pix, out := make([]byte, len(under)), make([]byte, len(under))
+	copy(pix[4*200:], []byte{255, 255, 255, 255, 220, 30, 30, 255, 127, 0, 0, 255})
+	at := 4 * (lcdSize*224 + 240)
+	copy(pix[at:], pix[4*200:4*203])
+	lift(out[at:], pix[at:], under[at:])
+	if w := out[at : at+7]; w[0] != 255 || w[1] != 255 || w[4] != 220 || w[5] != 30 || w[6] != 30 {
+		t.Errorf("bright colors changed: %v", w)
+	}
+	if b := out[at+12 : at+15]; b[2] < 40 || b[2] <= b[0] || b[2] <= b[1] {
+		t.Errorf("black became %v, want a deep blue", b)
+	}
 }
