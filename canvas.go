@@ -1,13 +1,12 @@
 package main
 
 import (
-	"bytes"
 	"fmt"
 	"image"
 	"image/color"
 	"image/draw"
-	"image/jpeg"
-	_ "image/png" // background images
+	_ "image/jpeg" // background images
+	_ "image/png"
 	"math"
 	"os"
 	"path/filepath"
@@ -383,7 +382,7 @@ func (c *canvas) ticks(k ringKey, n, level int, col rgba) {
 		angle := float64(k.start) + float64(k.sweep*i)/float64(n-1)
 		x0, y0 := polar(k.cx, k.cy, float64(k.radius-k.width), angle)
 		x1, y1 := polar(k.cx, k.cy, float64(k.radius), angle)
-		c.line(x0, y0, x1, y1, 6, src)
+		c.stick(x0, y0, x1, y1, 6, 6, src)
 	}
 }
 
@@ -407,10 +406,4 @@ func (c *canvas) plot(x, y, w, h int, value func(i int) uint8, n int, col rgba) 
 			}
 		}
 	}
-}
-
-func (c *canvas) encode(buf *bytes.Buffer, quality int) ([]byte, error) {
-	buf.Reset()
-	err := jpeg.Encode(buf, c.img, &jpeg.Options{Quality: quality})
-	return buf.Bytes(), err
 }

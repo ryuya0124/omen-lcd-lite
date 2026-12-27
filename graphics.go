@@ -1,7 +1,9 @@
 package main
 
 import (
+	"encoding/binary"
 	"image"
+	"image/draw"
 	"math"
 
 	"golang.org/x/image/font"
@@ -277,10 +279,53 @@ func (p *pen) fill(col rgba) *pen {
 			}
 		}
 		z.ClosePath()
-		z.Draw(p.c.img, image.Rect(x0, y0, x1, y1), image.NewUniform(col), image.Point{})
+		w, h := x1-x0, y1-y0
+		if len(p.c.mask) < w*h {
+			p.c.mask = make([]uint8, lcdSize*lcdSize)
+		}
+		m := image.Alpha{Pix: p.c.mask[:w*h], Stride: w, Rect: image.Rect(0, 0, w, h)}
+		z.DrawOp = draw.Src
+		z.Draw(&m, m.Rect, image.Opaque, image.Point{})
+		for y := range h {
+			paint(p.c.img.Pix[(y0+y)*p.c.img.Stride+4*x0:], m.Pix[y*w:(y+1)*w], col)
+		}
 	}
 	p.clear()
 	return p
+}
+
+// paint lays a color over a row where the mask says so. Most of a mask is
+// either empty or full, so it looks at eight pixels at a time.
+func paint(d, mask []uint8, col rgba) {
+	d = d[:4*len(mask)]
+	full := uint64(col.R) | uint64(col.G)<<8 | uint64(col.B)<<16 | 255<<24
+	full |= full << 32
+	for i := 0; i < len(mask); {
+		if i+8 <= len(mask) {
+			switch m := binary.LittleEndian.Uint64(mask[i:]); {
+			case m == 0:
+				i += 8
+				continue
+			case m == math.MaxUint64 && col.A == 255:
+				for k := range 4 {
+					binary.LittleEndian.PutUint64(d[4*i+8*k:], full)
+				}
+				i += 8
+				continue
+			}
+		}
+		for end := min(i+8, len(mask)); i < end; i++ {
+			a := uint32(mask[i])
+			if a == 0 {
+				continue
+			}
+			p := d[4*i : 4*i+3 : 4*i+3]
+			keep := 255 - uint32(col.A)*a/255
+			p[0] = uint8((uint32(col.R)*a + uint32(p[0])*keep) / 255)
+			p[1] = uint8((uint32(col.G)*a + uint32(p[1])*keep) / 255)
+			p[2] = uint8((uint32(col.B)*a + uint32(p[2])*keep) / 255)
+		}
+	}
 }
 
 func (c *canvas) disc(x, y, r float64, col rgba) { c.at(x, y, 1, 0).circle(0, 0, r).fill(col) }
@@ -390,6 +435,7 @@ type surface struct {
 	shared pen
 	glyphs map[glyphKey]*glyph
 	extra  *image.RGBA
+	mask   []uint8
 
 	settled bool
 

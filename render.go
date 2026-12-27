@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"fmt"
 	"math"
 	"time"
@@ -19,7 +18,6 @@ const spinTurns = 1000
 type renderer struct {
 	canvas   *canvas
 	template *template
-	quality  int
 	animate  bool
 	warning  string // something optional did not work
 
@@ -28,7 +26,8 @@ type renderer struct {
 	spin    [2]float64
 	shownAt time.Time
 	last    view
-	out     [2]bytes.Buffer
+	encoder *encoder
+	out     [2][]byte
 	next    int
 }
 
@@ -37,7 +36,11 @@ func newRenderer(o options) (*renderer, error) {
 	if err != nil {
 		return nil, err
 	}
-	r := &renderer{canvas: c, template: findTemplate(o.template), quality: o.quality, animate: o.period() <= 200*time.Millisecond, shown: noSensors(), smooth: noFacts()}
+	e, err := newEncoder(o.quality)
+	if err != nil {
+		return nil, err
+	}
+	r := &renderer{canvas: c, encoder: e, template: findTemplate(o.template), animate: o.period() <= 200*time.Millisecond, shown: noSensors(), smooth: noFacts()}
 	if r.template.is(photo) {
 		if o.background != "" {
 			if err := c.loadBackground(o.background); err != nil {
@@ -97,8 +100,9 @@ func (r *renderer) frame(target *reading, now time.Time, force bool) ([]byte, er
 	r.canvas.clear()
 	r.canvas.clock, r.canvas.smooth = now, r.animate
 	r.template.draw(r.canvas, &v)
-	b, err := r.canvas.encode(&r.out[r.next], r.quality)
+	b := r.encoder.encode(r.out[r.next][:0], r.canvas.img)
+	r.out[r.next] = b
 	r.next ^= 1
 	r.last = v
-	return b, err
+	return b, nil
 }
