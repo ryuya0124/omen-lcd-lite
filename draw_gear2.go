@@ -5,105 +5,6 @@ import (
 	"strconv"
 )
 
-func drawCommand(c *canvas, v *view) {
-	line := scale(c.gpu, 45, 100)
-	c.liveText(240, 62, 46, tech, white, v.clock)
-	for i, s := range c.sides(v) {
-		x := 38 + 206*i
-		c.rect(x, 78, 198, 172, hex(0x0B0F16))
-		c.plot(x, 186, 198, 64, v.line(lineCPU+i), historySize, scale(s.col, 70, 100))
-		c.brackets(x, 78, 198, 172, 16, line)
-		c.text(x+99, 118, 40, tech, s.col, s.name)
-		c.temperature(&s, x+99, 176, 72, 180, tech)
-		c.usage(&s, x+99, 236, 56, 180, tech)
-	}
-	c.rect(18, 258, 444, 106, hex(0x0B0F16))
-	c.brackets(18, 258, 444, 106, 16, line)
-	c.ticker(v, 302, 46, c.cpu, factCPUClock, factPower, factDown, factDiskTemp)
-	c.ticker(v, 352, 46, c.gpu, factClock, factFanRPM, factRead, factIOPS)
-	c.leds(110, 374, 260, 20, 22, v.part(factRAM), traffic)
-	c.status(v, 436, 44, gray, factRAM)
-}
-
-func drawCyber(c *canvas, v *view) {
-	s := c.sides(v)
-	slab := func(x, y, w, h float64, col rgba) {
-		c.at(x, y, 1, 0).poly(16, 0, w, 0, w-16, h, 0, h).fill(col)
-	}
-	c.wash(hex(0x080410), hex(0x04101A))
-	for i := range 2 {
-		y := 66 + 104*i
-		x := 46 - 28*i
-		wide := 388 + 56*float64(i)
-		slab(float64(x), float64(y), wide, 98, scale(s[i].col, 17, 100))
-		if w := wide * s[i].part(); w > 34 {
-			slab(float64(x), float64(y)+84, w, 14, s[i].col)
-		}
-		c.textAt(x+24, y+58, 46, tech, s[i].col, s[i].name)
-		c.temperature(&s[i], 214, y+72, 82, 128, tech)
-		c.usage(&s[i], 346, y+70, 66, 128, tech)
-	}
-	for i := range 2 {
-		w := 430 - 40*i
-		slab(float64(240-w/2), float64(280+58*i), float64(w), 54, []rgba{hex(0x181426), hex(0x10202C)}[i])
-	}
-	c.ticker(v, 322, 48, s[0].col, factDown, factPower, factRAMUsed, factCPUClock)
-	c.ticker(v, 380, 48, s[1].col, factRead, factFanRPM, factVRAMUsed, factClock)
-	c.status(v, 436, 42, gray, factRAM, factVRAM)
-	// the scan line, and a rim of light
-	y := int(480 * frac(v.t*0.14))
-	for i := range 22 {
-		row := y - i
-		if row < 0 {
-			continue
-		}
-		pix := c.img.Pix[row*c.img.Stride : (row+1)*c.img.Stride]
-		add := uint8(34 - 34*i/22)
-		for k := 1; k < len(pix); k += 4 {
-			pix[k] = uint8(min(int(pix[k])+int(add), 255))
-			pix[k+1] = uint8(min(int(pix[k+1])+int(add), 255))
-		}
-	}
-	for i := range 2 {
-		a := 360*frac(v.t*0.05) + 180*float64(i)
-		for k := range 3 {
-			c.arc(240, 240, 235, 6, a+18*float64(k), 14, scale(s[i].col, 100-28*k, 100))
-		}
-	}
-}
-
-// list writes facts as lines with a name on the left and a value on the right.
-func (c *canvas) list(v *view, y, pitch, size int, name rgba, facts ...fact) {
-	for i, f := range facts {
-		at := y + pitch*i
-		half := min(tellable(at, size)/2, 200) - 6
-		c.rect(240-half-6, at-size*7/10-8, 2*half+12, pitch-4, []rgba{hex(0x12151C), hex(0x0A0C10)}[i%2])
-		n, value, unit := v.tell(f)
-		c.live(spot{i, y, size, 50}, 240-half, at, size, tech, name, n)
-		right := 240 + half
-		if unit != "" {
-			small := max(size*6/10, unitText)
-			right -= c.measure(tech, small, unit)
-			c.live(spot{i, y, size, 51}, right, at, small, tech, gray, unit)
-			right -= 6
-		}
-		c.live(spot{i, y, size, 52}, right-c.measure(tech, size, value), at, size, tech, white, value)
-	}
-}
-
-func drawTelemetry(c *canvas, v *view) {
-	for i, s := range c.sides(v) {
-		c.temperature(&s, 164+152*i, 88, 72, 142, tech)
-		c.rect(120+152*i, 97, 88, 4, s.col)
-	}
-	pages := [4][5]fact{
-		{factCPUClock, factSwitches, factInterrupts, factThreads, factKernel}, {factClock, factMemClock, factPower, factFanRPM, factMemLoad},
-		{factRAMUsed, factVRAMUsed, factCommit, factCached, factHandles}, {factRead, factWrite, factDown, factUp, factIOPS},
-	}
-	c.list(v, 144, 53, 44, []rgba{c.cpu, c.gpu, ramColor, vramColor}[v.page%4], pages[v.page%4][:]...)
-	c.status(v, 422, 44, gray, factDiskTemp)
-}
-
 func drawTimeline(c *canvas, v *view) {
 	s := c.sides(v)
 	for i, r := range [4]struct {
@@ -204,141 +105,6 @@ func drawVitals(c *canvas, v *view) {
 		c.live(spot{i, 0, 0, 20}, left, y+90, size, tech, cols[i], big[i])
 	}
 	c.status(v, 440, 46, gray, factRAM, factVRAM, factBusy)
-}
-
-func drawTerminal(c *canvas, v *view) {
-	col := pick(v, phosphors[:]...)
-	low := scale(col, 72, 100)
-	lanes := v.lanes(16)
-	step := 256 / max(len(lanes), 1)
-	for i, load := range lanes {
-		h := 56 * int(load) / 100
-		x := 240 - step*len(lanes)/2 + step*i
-		c.rect(x+1, 40, step-3, 56, scale(col, 12, 100))
-		c.rect(x+1, 96-h, step-3, h, scale(col, 55+int(load)*45/100, 100))
-	}
-	for i, s := range c.sides(v) {
-		y := 152 + 58*i
-		c.textAt(62-26*i, y-3, 44, mono, low, []string{"cpu", "gpu"}[i])
-		c.textRight(290, y, 64, mono, col, orDash(s.temp))
-		c.textRight(432+16*i, y, 60, mono, col, orDash(s.load))
-	}
-	c.rect(6, 224, 468, 46, scale(col, 70, 100))
-	black := rgb(0, 0, 0)
-	c.textAt(26, 261, 40, mono, black, "PROGRAM")
-	c.textAt(354, 261, 40, mono, black, "CPU%")
-	for i, p := range v.top[:4] {
-		y := 308 + 44*i
-		if p.name == "" {
-			continue
-		}
-		half := tellable(y, 40)/2 - 4
-		right := min(240+half, 442)
-		value := number(p.cpu, "")
-		c.textRight(right, y, 40, mono, white, value)
-		x := max(240-half, 28)
-		c.left(x, y, 40, mono, col, c.clip(mono, 40, right-c.measure(mono, 40, value)-16-x, p.name))
-	}
-}
-
-func drawConsole(c *canvas, v *view) {
-	frame := func(x, y, w, h int, col rgba, title string) {
-		c.box(x, y, w, h, scale(col, 65, 100))
-		c.box(x+1, y+1, w-2, h-2, scale(col, 65, 100))
-		c.rect(x+12, y-1, c.measure(mono, 38, title)+8, 4, rgb(0, 0, 0))
-		c.textAt(x+16, y+13, 38, mono, col, title)
-	}
-	for i, s := range c.sides(v) {
-		x, y := 90-64*i, 58+114*i
-		w := 480 - 2*x
-		c.plot(x+2, y+42, w-4, 58, v.line(lineCPU+i), historySize, scale(s.col, 50, 100))
-		frame(x, y, w, 102, s.col, []string{"cpu", "gpu"}[i])
-		c.textRight(240-6*(1-i), y+80, c.fit(68, 138, mono, orDash(s.temp)), mono, s.heat(), orDash(s.temp))
-		c.textRight(x+w-12, y+80, c.fit(64, 134, mono, orDash(s.load)), mono, white, orDash(s.load))
-	}
-	green := hex(0x5CE08A)
-	frame(32, 288, 416, 108, green, "top")
-	for i, p := range v.top[:2] {
-		if p.name == "" {
-			break
-		}
-		y := 338 + 44*i
-		value := number(p.cpu, "")
-		right := min(436, 236+chord(y))
-		c.textRight(right, y, 42, mono, green, value)
-		x := max(48, 244-chord(y))
-		c.left(x, y, 42, mono, white, c.clip(mono, 42, right-c.measure(mono, 42, value)-16-x, p.name))
-	}
-	c.status(v, 440, 42, gray, factRAM, factPower, factVRAM)
-}
-
-func drawProcesses(c *canvas, v *view) {
-	s := c.sides(v)[0]
-	c.temperature(&s, 170, 92, 66, 140, tech)
-	c.usage(&s, 312, 92, 64, 140, tech)
-	most := max(v.top[0].cpu, 1)
-	for i, p := range v.top[:4] {
-		y := 106 + 80*i
-		half := min(chord(y), chord(y+74), 222) - 2
-		x := 240 - half
-		c.rect(x, y, 2*half, 74, hex(0x101319))
-		if p.name == "" {
-			continue
-		}
-		part := c.ease(spot{i, 0, 0, 30}, math.Sqrt(p.cpu/most))
-		c.rect(x, y+64, int(float64(2*half)*part), 10, mix(c.gpu, s.col, part))
-		value := number(p.cpu, "")
-		c.textRight(240+half-8, y+50, 54, tech, white, value)
-		c.left(x+10, y+48, 42, tech, scale(white, 86, 100), c.clip(tech, 42, 2*half-c.measure(tech, 54, value)-34, p.name))
-	}
-	c.ticker(v, 462, 38, gray, factRAM, factRAM)
-}
-
-func drawSpider(c *canvas, v *view) {
-	s := c.sides(v)
-	axes := [6]struct {
-		name, value string
-		level       int
-	}{
-		{"CPU", orDash(v.cpuLoad), v.cpuLoadLevel}, {"GPU", orDash(v.gpuLoad), v.gpuLoadLevel}, {"PWR", number(v.facts[factPower], "W"), v.ratio(factPower, factPowerLimit)},
-		{"VRAM", number(v.facts[factVRAM], "%"), v.part(factVRAM)}, {"RAM", number(v.facts[factRAM], "%"), v.part(factRAM)}, {"DISK", number(v.facts[factBusy], "%"), v.part(factBusy)},
-	}
-	const r = 116
-	c.still(func() {
-		for i := 4; i > 0; i-- {
-			for _, inner := range [2]float64{0, 1.6} {
-				p := c.at(240, 240, 1, 0)
-				for k := range 6 {
-					x, y := polar(0, 0, float64(r*i)/4-inner, 60*float64(k)-30)
-					p.add(min(k, 1), x, y)
-				}
-				p.fill([]rgba{hex(0x3A4250), hex(0x0A0C10 + uint32(i%2)*0x040507)}[int(min(inner, 1))])
-			}
-		}
-		for k := range 6 {
-			x, y := polar(240, 240, r, 60*float64(k)-30)
-			c.stick(240, 240, x, y, 1.5, 1.5, hex(0x3A4250))
-		}
-	})
-	points := make([]float64, 0, 12)
-	for k, a := range axes {
-		x, y := polar(0, 0, 8+(r-8)*float64(a.level)/1000, 60*float64(k)-30)
-		points = append(points, x, y)
-	}
-	c.at(240, 240, 1, 0).poly(points...).fill(fade(mix(s[0].col, s[1].col, 0.5), 0.42))
-	for k, a := range axes {
-		n := (k*2 + 2) % 12
-		x, y := 240+points[2*k], 240+points[2*k+1]
-		col := mix(s[0].col, s[1].col, float64(k%3)/2)
-		c.stick(x, y, 240+points[n], 240+points[n+1], 5, 5, col)
-		c.disc(x, y, 7, white)
-		tx, ty := polar(240, 240, 178, 60*float64(k)-30)
-		c.text(int(tx), int(ty)-8, 40, tech, col, a.name)
-		c.liveText(int(tx), int(ty)+32, 48, tech, white, a.value)
-	}
-	for i := range s {
-		c.temperature(&s[i], 240, 230+66*i, 68, 140, tech)
-	}
 }
 
 func drawSonar(c *canvas, v *view) {
@@ -486,37 +252,6 @@ func drawCoreTower(c *canvas, v *view) {
 		c.leds(x0+step*i+1, top, step-3, bottom-top, 18, level, traffic)
 	}
 	c.headThreads(v)
-}
-
-// lab is the common frame of the two analysis panels.
-func (c *canvas) lab(v *view, s side, lines [2]int, pages ...[3]fact) {
-	c.ring(ringKey{240, 240, 231, 10, 225, 270}, s.loadLevel, s.col)
-	c.text(240, 60, 44, tech, s.col, s.name)
-	c.temperature(&s, 154, 134, 82, 160, tech)
-	c.usage(&s, 318, 134, 72, 160, tech)
-	c.rect(40, 148, 400, 84, hex(0x0D1015))
-	for i := range 3 {
-		c.rect(40, 148+84*(i+1)/4, 400, 1, hex(0x20252E))
-	}
-	c.plot(40, 148, 400, 84, v.line(lines[0]), historySize, s.col)
-	c.trace(40, 152, 400, 76, 4, amber, v.line(lines[1]))
-	c.list(v, 280, 52, 44, gray, pages[v.page%len(pages)][:]...)
-}
-
-func drawCPULab(c *canvas, v *view) {
-	c.lab(v, c.sides(v)[0], [2]int{lineCPU, lineCPUTemp},
-		[3]fact{factCPUClock, factInterrupts, factKernel}, [3]fact{factSwitches, factCalls, factThreads}, [3]fact{factCommit, factRAMUsed, factProcesses})
-	c.status(v, 440, 42, gray, factRAM)
-}
-
-func drawGPULab(c *canvas, v *view) {
-	c.lab(v, c.sides(v)[1], [2]int{lineGPU, linePower},
-		[3]fact{factClock, factPower, factFanRPM}, [3]fact{factMemClock, factVideoClock, factMemLoad}, [3]fact{factVRAMUsed, factEncoder, factDecoder})
-	if v.page%2 == 1 && v.facts[factLinkGen] >= 0 {
-		c.liveText(240, 440, 42, tech, gray, "PCIe "+v.link())
-		return
-	}
-	c.status(v, 440, 42, gray, factVRAM)
 }
 
 func drawMemoryMap(c *canvas, v *view) {
@@ -682,13 +417,17 @@ func drawCircuit(c *canvas, v *view) {
 		c.round(x+3, y+3, w-6, h-6, 7, hex(0x0B0E12))
 	}
 	part(118, 50, 244, 76, ramColor)
-	c.say(240, 104, 50, 222, tech, ramColor, []string{"RAM", "VRAM"}[v.page%2], number(v.facts[[]fact{factRAM, factVRAM}[v.page%2]], ""), "%")
+	c.rect(124, 56, 232*v.part([]fact{factRAM, factVRAM}[v.page%2])/1000, 64, scale(ramColor, 38, 100))
+	c.say(240, 104, 50, 222, tech, mix(ramColor, white, 0.3), []string{"RAM", "VRAM"}[v.page%2], number(v.facts[[]fact{factRAM, factVRAM}[v.page%2]], ""), "%")
 	for i, s := range c.sides(v) {
 		x := 22 + 230*i
 		part(x, 168, 206, 136, s.col)
-		c.textAt(x+14, 212, 42, tech, s.col, s.name)
-		c.textRight(x+194, 213, c.fit(48, 98, tech, orDash(s.load)), tech, white, orDash(s.load))
-		c.temperature(&s, x+103, 288, 84, 190, tech)
+		// the chip fills with the load
+		h := int(130 * c.ease(spot{i, 0, 0, 79}, s.part()))
+		c.rect(x+6, 301-h, 194, h, scale(s.col, 38, 100))
+		c.rect(x+6, 301-h, 194, 4, s.col)
+		c.text(x+103, 212, 44, tech, mix(s.col, white, 0.3), s.name)
+		c.temperature(&s, x+103, 288, 88, 190, tech)
 	}
 	part(90, 346, 300, 76, amber)
 	c.status(v, 399, 42, amber, factRead, factDown, factPower, factDiskTemp)

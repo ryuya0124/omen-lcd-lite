@@ -178,7 +178,7 @@ func TestFacts(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := sample(o, false)
-	for _, f := range []fact{factRAM, factRAMUsed, factRAMTotal, factDisk, factDiskFree, factUptime, factProcesses} {
+	for _, f := range []fact{factRAM, factRAMUsed, factRAMTotal, factDisk, factDiskFree} {
 		if r.facts[f] <= 0 {
 			t.Errorf("fact %d: %v", f, r.facts[f])
 		}
@@ -188,7 +188,7 @@ func TestFacts(t *testing.T) {
 	}
 	o.template = "telemetry"
 	r = sample(o, false)
-	for _, f := range []fact{factCPUClock, factCommit, factHandles, factThreads} {
+	for _, f := range []fact{factCPUClock, factCommit, factHandles, factThreads, factUptime, factProcesses} {
 		if r.facts[f] <= 0 {
 			t.Errorf("fact %d: %v", f, r.facts[f])
 		}
@@ -331,7 +331,7 @@ func TestDefaultRate(t *testing.T) {
 	for _, c := range []struct {
 		args []string
 		want time.Duration
-	}{{nil, time.Second / 60}, {[]string{"--interval", "5s"}, 5 * time.Second}, {[]string{"--interval", "5s", "--fps", "15"}, time.Second / 15}, {[]string{"--fps", "0"}, 10 * time.Second}} {
+	}{{nil, time.Second / 30}, {[]string{"--interval", "5s"}, 5 * time.Second}, {[]string{"--interval", "5s", "--fps", "15"}, time.Second / 15}, {[]string{"--fps", "0"}, 10 * time.Second}} {
 		o, err := parseOptions("run", append([]string{"--config", os.DevNull}, c.args...))
 		if err != nil || o.period() != c.want {
 			t.Errorf("%v: %v %v", c.args, o.period(), err)

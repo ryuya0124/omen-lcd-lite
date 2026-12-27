@@ -41,7 +41,7 @@ public sealed partial class MainWindow : Window
         {
             new("10秒ごと（最も軽い）", "interval", "10s"), new("5秒ごと", "interval", "5s"), new("1秒ごと", "interval", "1s"),
             new("毎秒5回", "fps", 5), new("毎秒10回", "fps", 10), new("毎秒15回", "fps", 15), new("毎秒24回", "fps", 24),
-            new("毎秒30回", "fps", 30), new("毎秒45回", "fps", 45), new("毎秒60回（標準）", "fps", 60),
+            new("毎秒30回（標準）", "fps", 30), new("毎秒45回", "fps", 45), new("毎秒60回", "fps", 60),
         };
         FadeBox.ItemsSource = new List<Choice>
         {
@@ -91,7 +91,7 @@ public sealed partial class MainWindow : Window
             ShowVariants(int.TryParse(config["variant"]?.ToString(), out var variant) ? variant : 1);
             // Without fps, a written interval counts; the program does the same.
             var slow = config["fps"] is { } fps ? fps.ToString() == "0" : config["interval"] != null;
-            Select(RateBox, slow ? "interval" : "fps", slow ? "10s" : "60");
+            Select(RateBox, slow ? "interval" : "fps", slow ? "10s" : "30");
             Select(FadeBox, "fade", "400ms");
             Select(StepBox, "load-step", "5");
             Select(IdleBox, "idle-off", "5m");

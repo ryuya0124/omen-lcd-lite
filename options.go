@@ -70,7 +70,7 @@ func parseOptions(mode string, args []string) (o options, err error) {
 	fs.StringVar(&o.colors, "colors", schemes[0].ID, "accent colors, see the colors command")
 	fs.IntVar(&o.variant, "variant", 1, "color variant of templates that have their own colors")
 	fs.StringVar(&o.background, "background", "", "PNG or JPEG for the image template")
-	fs.IntVar(&o.fps, "fps", 60, "pictures per second (5-60), 0 uses interval")
+	fs.IntVar(&o.fps, "fps", 30, "pictures per second (5-60), 0 uses interval")
 	fs.DurationVar(&o.sensorInterval, "sensor-interval", time.Second, "how often to read the sensors at most (500ms-1m)")
 	fs.DurationVar(&o.fade, "fade", 400*time.Millisecond, "how long a number takes to turn into the next one (0-1s), 0 at once")
 	fs.BoolVar(&o.everyFrame, "every-frame", false, "send unchanged pictures too (load test)")

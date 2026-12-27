@@ -33,22 +33,22 @@ var gearTemplates = []template{
 	{"nixie", gear, "ニキシー管", "放電管の数字で温度と使用率", usesBoth | animated | pages, factMask(factCPUClock, factPower, factClock), drawNixie},
 	{"led-wall", gear, "LEDウォール", "5項目のLEDバー", usesBoth | pages, allFacts, drawLEDWall},
 	{"annunciator", gear, "警告灯パネル", "高温・電力制限・メモリ不足などを9個の灯で警告", usesBoth | pages, watched, drawAnnunciator},
-	{"command", gear, "司令室", "グラフと数値を並べた監視画面", usesBoth | usesHistory | usesClock | pages, allFacts, drawCommand},
-	{"cyber", gear, "サイバーHUD", "斜めのパネルと走査線", usesBoth | animated | pages, allFacts, drawCyber},
-	{"telemetry", gear, "テレメトリー", "20個の値を5個ずつ切り替え", usesBoth | pages, allFacts, drawTelemetry},
+	{"command", gear, "司令室", "2つのグラフと、切り替わる2つの針", usesBoth | usesHistory | usesClock | pages, allFacts, drawCommand},
+	{"cyber", gear, "サイバーHUD", "斜めのゲージ4本と走査線", usesBoth | animated | pages, allFacts, drawCyber},
+	{"telemetry", gear, "テレメトリー", "20項目を太いバー5本ずつで表示", usesBoth | pages, allFacts, drawTelemetry},
 	{"timeline", gear, "積層タイムライン", "使用率と温度の推移を4段で表示", usesBoth | usesHistory | pages, allFacts, drawTimeline},
 	{"lab-scope", gear, "4現象オシロ", "使用率・温度・電力の4本の波形", usesBoth | usesHistory | pages, gpuMore, drawLabScope},
 	{"vitals", gear, "バイタルモニター", "心電図のような波形。忙しいほど脈が速い", usesBoth | animated | pages, allFacts, drawVitals},
 	{"terminal", gear, "ターミナル", "スレッド別のバーと動いているプログラム", usesBoth | usesCores | usesTop | pages, memMore | cpuMore, drawTerminal},
-	{"console", gear, "コンソール", "枠で区切ったCPU・GPU・プログラム", usesBoth | usesHistory | usesTop | pages, allFacts, drawConsole},
+	{"console", gear, "コンソール", "CPU・GPUのグラフとプログラムのバー", usesBoth | usesHistory | usesTop | pages, allFacts, drawConsole},
 	{"processes", gear, "プログラム順位", "CPUをよく使うプログラム上位4つ", usesBoth | usesTop | pages, cpuMore | ramFacts, drawProcesses},
 	{"spider", gear, "6軸チャート", "CPU・GPU・メモリ・VRAM・電力・ドライブの偏り", usesBoth | pages, allFacts, drawSpider},
 	{"sonar", gear, "ソナー", "スレッドごとの負荷を走査線が照らす", usesBoth | usesCores | animated | pages, cpuMore, drawSonar},
 	{"honeycomb", gear, "ハニカムコア", "スレッドごとの六角形が熱を帯びる", usesBoth | usesCores | pages, memMore, drawHoneycomb},
 	{"core-map", gear, "コアのヒートマップ", "スレッド別の使用率を時間の流れで表示", usesBoth | usesHistory | usesCores | pages, cpuMore, drawCoreMap},
 	{"core-tower", gear, "コアタワー", "スレッドごとのLEDの塔", usesBoth | usesCores | pages, cpuMore, drawCoreTower},
-	{"cpu-lab", gear, "CPU解析", "実クロック・割り込み・切り替え回数まで", usesBoth | usesHistory | pages, cpuMore | memMore, drawCPULab},
-	{"gpu-lab", gear, "GPU解析", "3種のクロック・電力・PCIe・動画処理まで", usesBoth | usesHistory | pages, gpuMore | vramFacts, drawGPULab},
+	{"cpu-lab", gear, "CPU解析", "グラフと2つの針。割り込みや切り替え回数まで", usesBoth | usesHistory | pages, cpuMore | memMore, drawCPULab},
+	{"gpu-lab", gear, "GPU解析", "グラフと2つの針。電力・VRAM・動画処理まで", usesBoth | usesHistory | pages, gpuMore | vramFacts, drawGPULab},
 	{"memory-map", gear, "メモリマップ", "使用中・キャッシュ・空きをマス目で表示", pages, memMore | factMask(factMemLoad), drawMemoryMap},
 	{"storage", gear, "ストレージ監視", "読み書きの速さ・回数・待ち・温度", usesHistory | pages, ioFacts | diskFacts | driveFacts, drawStorage},
 	{"net-ops", gear, "通信監視", "送受信の推移・累計・回線速度", usesHistory | pages, netMore, drawNetOps},
@@ -136,14 +136,6 @@ func ghz(x float64) string {
 		return "--"
 	}
 	return fmt.Sprintf("%.2f", x/1000)
-}
-
-// link describes the PCI Express connection.
-func (v *view) link() string {
-	if v.facts[factLinkGen] < 0 || v.facts[factLinkWidth] < 0 {
-		return "--"
-	}
-	return fmt.Sprintf("%.0f x%.0f", v.facts[factLinkGen], v.facts[factLinkWidth])
 }
 
 // chord is half the visible width of the round screen at a height.
@@ -478,11 +470,12 @@ func drawFighter(c *canvas, v *view) {
 	for i, s := range c.sides(v) {
 		x := []int{158, 322}[i]
 		c.temperature(&s, x, 104, 74, 150, tech)
-		c.say(x, 156, 40, 156, tech, green, s.name, orDash(s.load), "")
+		c.text(x-40, 154, 38, tech, green, s.name)
+		c.leds(x-2, 128, 72, 26, 9, s.loadLevel, plainColor(green))
 	}
 	c.at(240, 40, 1, 0).poly(-10, 0, 10, 0, 0, 13).fill(green)
-	c.status(v, 366, 50, green, factPower, factVRAM, factRAM, factDiskTemp)
-	c.ticker(v, 424, 42, green, factFanRPM, factFanRPM, factDiskTemp, factPower)
+	c.leds(100, 336, 280, 26, 28, v.level(factPower), plainColor(green))
+	c.status(v, 412, 54, green, factPower, factVRAM, factFanRPM, factDiskTemp)
 }
 
 func drawRace(c *canvas, v *view) {
@@ -522,12 +515,13 @@ func drawRace(c *canvas, v *view) {
 	}{{"GPU", orDash(v.gpuLoad), v.gpuLoadLevel}, {"PWR", number(v.facts[factPower], "W"), v.ratio(factPower, factPowerLimit)}} {
 		y := 224 + 56*i
 		c.textAt(18+4*i, y+36, 40, tech, gray, b.name)
-		c.leds(110, y, 230, 44, 21, b.level, traffic)
+		c.leds(118, y, 214, 44, 20, b.level, traffic)
 		c.textRight(462-6*i, y+38, 48, tech, white, b.value)
 	}
-	c.rect(34, 336, 412, 2, hex(0x303642))
-	c.ticker(v, 386, 54, amber, factCPUClock, factRAMUsed, factFanRPM)
-	c.ticker(v, 438, 44, c.gpu, factClock, factVRAM, factDiskTemp)
+	c.textAt(48, 336+36, 40, tech, gray, "RAM")
+	c.leds(138, 336, 186, 44, 17, v.part(factRAM), traffic)
+	c.textRight(436, 336+38, 48, tech, white, number(v.facts[factRAM], "%"))
+	c.ticker(v, 432, 48, amber, factCPUClock, factClock, factFanRPM)
 }
 
 func drawTacho(c *canvas, v *view) {

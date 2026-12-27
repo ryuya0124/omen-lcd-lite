@@ -100,7 +100,7 @@ var (
 	gauged = driveFacts | factMask(factRAM, factRAMUsed, factVRAM, factVRAMUsed, factPower, factClock, factFan, factDisk, factCPUClock, factCommit, factBusy, factMemLoad)
 )
 
-var templates = slices.Concat(ownTemplates, gearTemplates, omenTemplates)
+var templates = slices.Concat(ownTemplates, carTemplates, gearTemplates, omenTemplates)
 
 var ownTemplates = []template{
 	{"dual", simple, "CPU / GPU", "温度と使用率を左右に並べる標準表示", usesBoth, 0, drawDual},
@@ -153,16 +153,16 @@ var ownTemplates = []template{
 
 	{"overview", info, "4項目", "CPU・GPU・メモリ・VRAMの使用率", usesBoth | pages, ramFacts | vramFacts, drawOverview},
 	{"quad-rings", info, "4連リング", "CPU・GPU・メモリ・VRAMのリング", usesLoad | pages, ramFacts | vramFacts, drawQuadRings},
-	{"tiles", info, "タイル", "6つの値を並べて表示", usesBoth, ramFacts | vramFacts | netFacts | factMask(factPower), drawTiles},
-	{"quarters", info, "4分割", "温度と使用率を4つに分けて表示", usesBoth, 0, drawQuarters},
-	{"gpu-detail", info, "GPUの詳細", "使用率・温度・電力・クロック・ファン・VRAM", usesBoth, vramFacts | factMask(factPower, factPowerLimit, factClock, factFan), drawGPUDetail},
-	{"cpu-detail", info, "CPUの詳細", "使用率・温度・メモリ・プロセス数", usesBoth, ramFacts | factMask(factProcesses, factThreads), drawCPUDetail},
+	{"tiles", info, "タイル", "6枚のタイルが値の高さまで満ちる", usesBoth, ramFacts | vramFacts | netFacts | factMask(factPower, factPowerLimit), drawTiles},
+	{"quarters", info, "4分割", "4つの扇が温度と使用率で広がる", usesBoth, 0, drawQuarters},
+	{"gpu-detail", info, "GPUの詳細", "使用率・温度・電力・クロック・VRAM", usesBoth, vramFacts | factMask(factPower, factPowerLimit, factClock, factFan), drawGPUDetail},
+	{"cpu-detail", info, "CPUの詳細", "使用率・温度・実クロック・スレッド数・メモリ", usesBoth, ramFacts | factMask(factCPUClock, factThreads), drawCPUDetail},
 	{"cores", info, "CPUコア別", "スレッドごとの使用率", usesBoth | usesCores, 0, drawCores},
 	{"memory", info, "メモリ", "メモリとVRAMの使用量", 0, ramFacts | vramFacts, drawMemory},
 	{"network", info, "ネットワーク", "受信と送信の速さと推移", usesHistory, netFacts, drawNetwork},
 	{"power", info, "GPUの電力", "消費電力と上限", usesBoth, factMask(factPower, factPowerLimit, factClock, factFan), drawPower},
 	{"disk", info, "ディスク", "Windowsのドライブの空き", 0, diskFacts, drawDisk},
-	{"system", info, "システム一覧", "稼働時間やメモリなどの一覧", usesBoth, ramFacts | diskFacts | netFacts | factMask(factUptime, factProcesses), drawSystem},
+	{"system", info, "システム一覧", "ドライブ・CPU・GPU・メモリ・受信を太いバーで表示", usesBoth, ramFacts | diskFacts | netFacts, drawSystem},
 	{"graph", info, "使用率グラフ", "使用率の推移", usesLoad | usesHistory, 0, drawGraph},
 	{"temp-graph", info, "温度グラフ", "温度の推移", usesTemp | usesHistory, 0, drawTempGraph},
 	{"temperature", info, "温度中心", "温度を大きく表示。左右の弧も温度", usesTemp, 0, drawTemperature},

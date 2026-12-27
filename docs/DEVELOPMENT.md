@@ -57,7 +57,7 @@ dotnet build ui\OmenLcdLite.Settings.csproj -c Release -p:UseSharedCompilation=f
 | `variant` | `1` | 色違いのあるテンプレート（「純正風」、`terminal`、`sonar`）の色（1から） |
 | `colors` | `ember` | 配色。`ember`、`aurora`、`omen`、`gold`、`mono` |
 | `background` | なし | 「画像」のテンプレートの背景（PNG/JPEG、8192ピクセルまで）。読めないときは標準の背景 |
-| `fps` | `60` | 毎秒の更新回数（5〜60）。`0` は `interval` を使う |
+| `fps` | `30` | 毎秒の更新回数（5〜60）。`0` は `interval` を使う |
 | `interval` | `10s` | 更新間隔（1秒〜10分）。`fps` を書かずにこれだけ書いた場合も有効 |
 | `fade` | `400ms` | 数字が次の値へ切り替わる時間（0〜1秒）。`0` はすぐに変える |
 | `idle-off` | `5m` | PCを使わないときLCDを消すまでの時間（10秒〜24時間）。`0` は消さない |
@@ -99,7 +99,7 @@ Windows 11では、`suspend` 中に本ツールが強制終了されてもヘル
 
 ## テンプレートの追加
 
-[HANDOFF の11章](HANDOFF.md) を見てください。「イカつい計器」は `draw_gear.go` と `draw_gear2.go`、「純正風」は `draw_omen.go`、その字体は `square.go`（線で描く自前の字体）です。HPのロゴ、画像、フォントは入れないでください。
+[HANDOFF の11章](HANDOFF.md) を見てください。「イカつい計器」は `draw_gear.go` と `draw_gear2.go`、針と塗りつぶしの共通部品は `draw_gauge.go`、「車のメーター」は `draw_car.go`、「純正風」は `draw_omen.go`、その字体は `square.go`（線で描く自前の字体）です。HPのロゴ、画像、フォントは入れないでください。
 
 ## 安全のための設計
 

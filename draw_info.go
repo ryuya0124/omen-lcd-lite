@@ -52,17 +52,6 @@ func (v *view) ratio(f, limit fact) int {
 	return int(1000 * min(v.smooth[f]/v.facts[limit], 1))
 }
 
-func (v *view) uptime() string {
-	m := int(v.facts[factUptime])
-	switch {
-	case m < 0:
-		return "--"
-	case m >= 24*60:
-		return fmt.Sprintf("%dd %dh", m/1440, m/60%24)
-	}
-	return fmt.Sprintf("%dh %02dm", m/60, m%60)
-}
-
 // span writes a number and its unit as one centered group.
 func (c *canvas) span(x, y, size int, w weight, col rgba, value, unit string) {
 	small := max(size/2, unitText)
@@ -129,72 +118,6 @@ func drawQuadRings(c *canvas, v *view) {
 			c.value(303, y, c.fit(68, 130, bold, m.value), bold, white, m.value)
 		}
 	}
-}
-
-func drawTiles(c *canvas, v *view) {
-	m := c.meters(v)
-	down, downUnit := speed(v.facts[factDown])
-	tile := func(i int, name string, col rgba, level int, write func(x, y int)) {
-		x, y := 54+190*(i%2), 66+118*(i/2)
-		c.round(x, y, 182, 112, 20, rgb(24, 27, 34))
-		c.textAt(x+20, y+40, 38, bold, col, name)
-		write(x+91, y+91)
-		if level >= 0 {
-			c.bar(x+18, y+98, 146, 8, level, col)
-		}
-	}
-	for i := range m {
-		tile(i, m[i].name, m[i].col, m[i].level, func(x, y int) { c.value(x, y, 60, bold, white, m[i].value) })
-	}
-	tile(4, "NET", c.gpu, -1, func(x, y int) { c.span(x, y, 48, bold, white, down, downUnit) })
-	tile(5, "POWER", c.cpu, -1, func(x, y int) { c.span(x, y, 60, bold, white, number(v.facts[factPower], ""), "W") })
-}
-
-func drawQuarters(c *canvas, v *view) {
-	c.rect(239, 40, 2, 400, dim)
-	c.rect(40, 239, 400, 2, dim)
-	for i, s := range c.sides(v) {
-		x := 142 + 196*i
-		sign := 2*i - 1
-		c.ring(ringKey{240, 240, 228, 14, 90 * sign, -78 * sign}, s.tempLevel, s.col)
-		c.ring(ringKey{240, 240, 228, 14, 168 * sign, -78 * sign}, s.loadLevel, s.col)
-		c.text(x+12-24*i, 108, 44, bold, s.col, s.name)
-		c.value(x, 200, 90, bold, s.heat(), orDash(s.temp))
-		c.value(x, 330, 80, bold, white, orDash(s.load))
-		c.text(x+12-24*i, 392, 44, bold, s.col, s.name)
-	}
-}
-
-// row is a line of a list, with the name on the left and the value on the right.
-func (c *canvas) row(y, inset int, name, value string) {
-	c.textAt(inset, y, 40, regular, gray, name)
-	c.textRight(lcdSize-inset, y, 46, bold, white, value)
-	c.rect(inset, y+12, lcdSize-2*inset, 1, dim)
-}
-
-func drawGPUDetail(c *canvas, v *view) {
-	s := c.sides(v)[1]
-	c.ring(ringKey{240, 240, 226, 16, 225, 270}, s.loadLevel, s.col)
-	c.text(240, 71, 42, bold, s.col, "GPU")
-	c.value(162, 142, 76, bold, s.heat(), orDash(s.temp))
-	c.value(316, 142, 68, bold, white, orDash(s.load))
-	c.row(198, 60, "Power", number(v.facts[factPower], " W"))
-	c.row(248, 44, "Clock", number(v.facts[factClock], " MHz"))
-	c.row(298, 50, "Fan", number(v.facts[factFan], "%"))
-	c.row(348, 76, "VRAM", gb(v.facts[factVRAMUsed])+" GB")
-	c.bar(140, 384, 200, 14, v.part(factVRAM), vramColor)
-}
-
-func drawCPUDetail(c *canvas, v *view) {
-	s := c.sides(v)[0]
-	c.ring(ringKey{240, 240, 226, 16, 225, 270}, s.loadLevel, s.col)
-	c.text(240, 71, 42, bold, s.col, "CPU")
-	c.value(162, 146, 76, bold, s.heat(), orDash(s.temp))
-	c.value(316, 146, 68, bold, white, orDash(s.load))
-	c.row(212, 52, "Processes", number(v.facts[factProcesses], ""))
-	c.row(270, 46, "Threads", number(v.facts[factThreads], ""))
-	c.row(328, 62, "RAM", gb(v.facts[factRAMUsed])+" GB")
-	c.bar(140, 370, 200, 14, v.part(factRAM), ramColor)
 }
 
 func drawCores(c *canvas, v *view) {
@@ -277,21 +200,6 @@ func drawDisk(c *canvas, v *view) {
 	c.span(240, 258, 104, bold, white, value, unit)
 	c.liveText(240, 312, 42, regular, gray, "/ "+number(v.facts[factDiskTotal], " GB"))
 	c.value(240, 374, 60, bold, white, number(v.facts[factDisk], "%"))
-}
-
-func drawSystem(c *canvas, v *view) {
-	for i, s := range c.sides(v) {
-		y := 104 + 60*i
-		inset := 90 - 46*i
-		c.textAt(inset, y-3, 42, regular, s.col, s.name)
-		c.textRight(278, y, c.fit(60, 106, bold, orDash(s.temp)), bold, s.heat(), orDash(s.temp))
-		c.textRight(lcdSize-inset, y, c.fit(60, 176-inset, bold, orDash(s.load)), bold, white, orDash(s.load))
-	}
-	down, unit := speed(v.facts[factDown])
-	c.row(224, 26, "RAM", gb(v.facts[factRAMUsed])+" / "+number(v.facts[factRAMTotal], " GB"))
-	c.row(280, 28, "Disk free", number(v.facts[factDiskFree], " GB"))
-	c.row(336, 46, "Net", down+" "+unit)
-	c.row(392, 84, "Up", v.uptime())
 }
 
 func drawTempGraph(c *canvas, v *view) {
