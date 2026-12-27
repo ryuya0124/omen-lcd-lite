@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 	"unicode/utf16"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
@@ -352,5 +353,48 @@ func TestBrightnessPacket(t *testing.T) {
 	want := []byte{2, 0x6C, 0, 0, 0, 1, 0, 0, 1, 0, 8, 4, 100, 0, 0, 0, 0, 0, 25, 0}
 	if !bytes.Equal(b[:len(want)], want) {
 		t.Errorf("got % x", b[:len(want)])
+	}
+}
+
+func TestGamepadNoise(t *testing.T) {
+	for _, c := range []struct {
+		g    gamepad
+		want bool
+	}{{gamepad{thumbs: [4]int16{3000, -5000}}, false}, {gamepad{packet: 9}, false}, {gamepad{buttons: 1}, true}, {gamepad{rightTrig: 200}, true}, {gamepad{thumbs: [4]int16{0, 0, -32768}}, true}} {
+		if c.g.inUse() != c.want {
+			t.Errorf("%+v: want %v", c.g, c.want)
+		}
+	}
+	if unsafe.Sizeof(gamepad{}) != 16 {
+		t.Error("wrong XINPUT_STATE layout")
+	}
+	if d := new(idleWatch).idle(time.Now()); d < 0 || d > 60*24*time.Hour {
+		t.Errorf("idle %v", d)
+	}
+}
+
+// TestIdleOnDevice turns the real LCD off and on. It runs only on request.
+func TestIdleOnDevice(t *testing.T) {
+	if os.Getenv("OMEN_LCD_DEVICE_TEST") == "" {
+		t.Skip("needs the LCD")
+	}
+	o, err := parseOptions("run", []string{"--config", os.DevNull, "--on-helper", "force", "--idle-off", "10s", "--interval", "1s", "--max-time", "18s"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var log []string
+	begin := time.Now()
+	a := &app{o: o, begin: begin, status: func(s string) {
+		log = append(log, fmt.Sprintf("%4.1fs %s", time.Since(begin).Seconds(), strings.Fields(s)[0]))
+	}, idle: func(now time.Time) time.Duration {
+		if s := now.Sub(begin); s > 4*time.Second && s < 12*time.Second {
+			return time.Minute
+		}
+		return 0
+	}}
+	_, err = a.run()
+	t.Log(log, a.stats, err)
+	if err != nil || len(log) != 3 || a.stats.darkened != 1 {
+		t.Error("expected RUN, DARK, RUN")
 	}
 }

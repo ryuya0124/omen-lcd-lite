@@ -141,11 +141,18 @@ func (d *lcdDevice) light(percent int) error {
 	if !d.litAt.IsZero() && time.Since(d.litAt) < time.Minute {
 		return nil
 	}
+	if err := d.setBrightness(percent); err != nil {
+		return err
+	}
+	d.litAt = time.Now()
+	return nil
+}
+
+func (d *lcdDevice) setBrightness(percent int) error {
 	fillBrightness(&d.buf, percent)
 	if err := d.write(); err != nil {
 		return fmt.Errorf("brightness: %w", err)
 	}
-	d.litAt = time.Now()
 	return nil
 }
 

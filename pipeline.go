@@ -28,8 +28,18 @@ type job struct {
 
 type pipeline struct {
 	sensor, render, usb, done chan *job
-	release, released         chan struct{}
+	release                   chan handover
+	released                  chan error
 }
+
+// handover says how to leave the LCD when it is closed.
+type handover int
+
+const (
+	asIs handover = iota
+	screenOff
+	screenOn
+)
 
 func stage(in <-chan *job, out chan<- *job, work func(*job)) {
 	runtime.LockOSThread()
@@ -73,7 +83,7 @@ func sampler(o options) func(*job) {
 
 func newPipeline(o options, r *renderer) *pipeline {
 	c := func() chan *job { return make(chan *job, maxInFlight) }
-	p := &pipeline{sensor: c(), render: c(), usb: c(), done: c(), release: make(chan struct{}), released: make(chan struct{})}
+	p := &pipeline{sensor: c(), render: c(), usb: c(), done: c(), release: make(chan handover), released: make(chan error)}
 	go stage(p.sensor, p.render, sampler(o))
 	go stage(p.render, p.usb, func(j *job) {
 		t := time.Now()
@@ -93,9 +103,18 @@ func (p *pipeline) runUSB(o options) {
 	defer drop()
 	for {
 		select {
-		case <-p.release:
+		case how := <-p.release:
+			var err error
+			if how != asIs {
+				if lcd == nil {
+					lcd, err = openLCD(o.deviceIDs())
+				}
+				if err == nil {
+					err = lcd.setBrightness(map[handover]int{screenOff: 0, screenOn: o.brightness}[how])
+				}
+			}
 			drop()
-			p.released <- struct{}{}
+			p.released <- err
 		case j, ok := <-p.usb:
 			if !ok {
 				return
@@ -122,10 +141,11 @@ func (p *pipeline) runUSB(o options) {
 	}
 }
 
-// yield closes the LCD so that another program can own it.
-func (p *pipeline) yield() {
-	p.release <- struct{}{}
-	<-p.released
+// yield closes the LCD, so that another program can own it or because nothing
+// is shown. The next picture opens it again and sets the brightness.
+func (p *pipeline) yield(how handover) error {
+	p.release <- how
+	return <-p.released
 }
 
 // stop drains the workers and closes the LCD between two pictures.

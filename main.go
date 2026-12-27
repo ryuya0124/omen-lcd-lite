@@ -249,7 +249,7 @@ func runLocked(mode string, args []string, o options) int {
 	}
 	defer windows.CloseHandle(mutex)
 	status := func(s string) { writeStatus(o.status, s) }
-	a := &app{o: o, once: mode == "once", status: status, begin: time.Now()}
+	a := &app{o: o, once: mode == "once", status: status, begin: time.Now(), idle: new(idleWatch).idle}
 	if a.stop, err = newSignal(stopName); err == nil {
 		a.reload, err = newSignal(reloadName)
 	}
@@ -281,18 +281,27 @@ func runLocked(mode string, args []string, o options) int {
 	return code
 }
 
+// idleCheck waits long while the screen is on, and briefly when a touch should
+// bring it back. Controllers are only seen when they are looked at.
+func idleCheck(dark bool, left time.Duration) time.Duration {
+	if dark {
+		return 300 * time.Millisecond
+	}
+	return min(max(left, 200*time.Millisecond), 5*time.Second)
+}
+
 const reasonReload = "reload"
 
 type stats struct {
-	samples, frames, unchanged, late, packets, jpegBytes, yields, pauses int
-	sensor, render, send, maxSensor, maxRender, maxSend                  time.Duration
+	samples, frames, unchanged, late, packets, jpegBytes, yields, pauses, darkened int
+	sensor, render, send, maxSensor, maxRender, maxSend                            time.Duration
 }
 
 func (s stats) String() string {
 	us := func(d time.Duration) time.Duration { return d.Round(10 * time.Microsecond) }
 	n := time.Duration(max(s.frames, 1))
-	return fmt.Sprintf("samples=%d frames=%d unchanged=%d skipped=%d packets=%d jpegBytes=%d yields=%d pauses=%d avgRender=%s avgSend=%s maxSensor=%s maxRender=%s maxSend=%s",
-		s.samples, s.frames, s.unchanged, s.late, s.packets, s.jpegBytes, s.yields, s.pauses, us(s.render/n), us(s.send/n), us(s.maxSensor), us(s.maxRender), us(s.maxSend))
+	return fmt.Sprintf("samples=%d frames=%d unchanged=%d skipped=%d packets=%d jpegBytes=%d yields=%d pauses=%d darkened=%d avgRender=%s avgSend=%s maxSensor=%s maxRender=%s maxSend=%s",
+		s.samples, s.frames, s.unchanged, s.late, s.packets, s.jpegBytes, s.yields, s.pauses, s.darkened, us(s.render/n), us(s.send/n), us(s.maxSensor), us(s.maxRender), us(s.maxSend))
 }
 
 // offline spaces out attempts to reach an LCD that is gone, for example after
@@ -327,6 +336,7 @@ type app struct {
 	note         string
 	stats        stats
 	trace        strings.Builder
+	idle         func(time.Time) time.Duration // how long nobody has used the PC
 }
 
 func (a *app) record(j *job) {
@@ -376,6 +386,12 @@ func (a *app) run() (string, error) {
 	flying := 0
 	var lastStart time.Time
 	busy, wasBusy := false, false
+	dark, nextIdle := false, started
+	defer func() {
+		if dark && !busy {
+			_ = pipe.yield(screenOn) // do not leave a dark screen behind
+		}
+	}()
 	state, fails := "", 0
 	var link offline
 	var stuck time.Time
@@ -415,8 +431,8 @@ func (a *app) run() (string, error) {
 			nextCheck = now.Add(a.o.helperCheck)
 			busy = helper.active(now)
 			if busy && a.o.onHelper == onHelperSuspend && helper.pause() {
-				pipe.yield() // reopen: the helper may have turned the screen off
-				busy, shownAt = false, time.Time{}
+				_ = pipe.yield(asIs) // reopen: the helper may have turned the screen off
+				busy, dark, shownAt, nextIdle = false, false, time.Time{}, now
 				a.stats.pauses++
 				nextSample = now.Add(300 * time.Millisecond)
 			}
@@ -437,11 +453,26 @@ func (a *app) run() (string, error) {
 			if state != "" {
 				a.stats.yields++
 			}
-			pipe.yield()
-			shownAt, wasBusy = time.Time{}, true
+			_ = pipe.yield(asIs)
+			shownAt, wasBusy, dark = time.Time{}, true, false
+		}
+		if a.o.idleOff > 0 && !a.once && !busy && link.err == nil && !now.Before(nextIdle) {
+			unused := a.idle(now)
+			switch {
+			case unused < a.o.idleOff && dark:
+				dark, shownAt, nextSample = false, time.Time{}, now
+			case unused >= a.o.idleOff && !dark && flying == 0:
+				if err := pipe.yield(screenOff); err == nil {
+					dark = true
+					a.stats.darkened++
+				}
+			}
+			nextIdle = now.Add(idleCheck(dark, a.o.idleOff-unused))
 		}
 		s := "RUN"
-		if busy {
+		if dark {
+			s = "DARK nobody uses the PC;"
+		} else if busy {
 			s = "WAIT HP helper is active"
 		} else if link.err != nil {
 			s = "OFFLINE " + link.err.Error() + ";"
@@ -462,7 +493,10 @@ func (a *app) run() (string, error) {
 		if nextSample.Before(link.until) {
 			nextSample = link.until
 		}
-		if !busy && !now.Before(nextSample) {
+		if dark {
+			nextSample = nextIdle
+		}
+		if !busy && !dark && !now.Before(nextSample) {
 			if flying < maxInFlight {
 				pipe.sensor <- &job{start: now, force: shownAt.IsZero() || (a.o.refresh > 0 && now.Sub(shownAt) >= a.o.refresh)}
 				flying++
@@ -480,6 +514,9 @@ func (a *app) run() (string, error) {
 		wake := nextSample
 		if busy || (helper != nil && nextCheck.Before(wake)) {
 			wake = nextCheck
+		}
+		if a.o.idleOff > 0 && !busy && nextIdle.Before(wake) {
+			wake = nextIdle
 		}
 		timer.Reset(max(time.Until(wake), 0))
 	}

@@ -41,6 +41,11 @@ public sealed partial class MainWindow : Window
         {
             new("1%", "load-step", 1), new("2%", "load-step", 2), new("5%", "load-step", 5), new("10%", "load-step", 10),
         };
+        IdleBox.ItemsSource = new List<Choice>
+        {
+            new("消さない", "idle-off", "0s"), new("1分後", "idle-off", "1m"), new("3分後", "idle-off", "3m"), new("5分後", "idle-off", "5m"),
+            new("10分後", "idle-off", "10m"), new("15分後", "idle-off", "15m"), new("30分後", "idle-off", "30m"), new("1時間後", "idle-off", "1h"),
+        };
         HelperBox.ItemsSource = new List<Choice>
         {
             new("終わるまで待つ", "on-helper", "wait"), new("純正を一時停止して表示する", "on-helper", "suspend"), new("このツールを終了する", "on-helper", "exit"),
@@ -71,6 +76,7 @@ public sealed partial class MainWindow : Window
             Select(ColorBox, "colors", "ember");
             Select(RateBox, config["fps"]?.ToString() is null or "0" ? "interval" : "fps", "10s");
             Select(StepBox, "load-step", "5");
+            Select(IdleBox, "idle-off", "5m");
             Select(HelperBox, "on-helper", "wait");
             TemplateList.ItemsSource = items;
             TemplateList.SelectedItem = items.Find(t => t.Id == (config["template"]?.ToString() ?? "dual"));
@@ -136,7 +142,7 @@ public sealed partial class MainWindow : Window
             if (TemplateList.SelectedItem is TemplateItem t) config["template"] = t.Id;
             config["background"] = background;
             config["fps"] = 0;
-            foreach (var box in new[] { ColorBox, RateBox, StepBox, HelperBox })
+            foreach (var box in new[] { ColorBox, RateBox, StepBox, IdleBox, HelperBox })
             {
                 if (box.SelectedItem is Choice c) config[c.Key] = c.Value.DeepClone();
             }
@@ -227,7 +233,7 @@ public sealed partial class MainWindow : Window
         var (kind, detail) = Engine.Status();
         PowerButton.Content = running ? "停止" : "開始";
         PauseHelperButton.Visibility = Visibility.Collapsed;
-        if (running) StateText.Text = kind switch { "WAIT" => "待機中", "OFFLINE" => "LCDに接続できません", _ => "表示中" };
+        if (running) StateText.Text = kind switch { "WAIT" => "待機中", "DARK" => "消灯中（無操作）", "OFFLINE" => "LCDに接続できません", _ => "表示中" };
         else StateText.Text = "停止中";
 
         if (error != null) Show(InfoBarSeverity.Error, error);

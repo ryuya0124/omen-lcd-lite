@@ -24,12 +24,12 @@ const (
 )
 
 type options struct {
-	config, onHelper, helpers, device, gpu, cpus, audio, status, trace, out string
-	cpuTempURL, cpuTempKey                                                  string
-	template, colors, background, packetGap                                 string
-	interval, refresh, helperCheck, helperQuiet, maxTime, sensorInterval    time.Duration
-	quality, loadStep, audioLimit, fps, brightness                          int
-	afterburner, everyFrame, demo                                           bool
+	config, onHelper, helpers, device, gpu, cpus, audio, status, trace, out       string
+	cpuTempURL, cpuTempKey                                                        string
+	template, colors, background, packetGap                                       string
+	interval, refresh, helperCheck, helperQuiet, maxTime, sensorInterval, idleOff time.Duration
+	quality, loadStep, audioLimit, fps, brightness                                int
+	afterburner, everyFrame, demo                                                 bool
 }
 
 // elevated reports administrator rights. The config file belongs to the user,
@@ -63,6 +63,7 @@ func parseOptions(mode string, args []string) (o options, err error) {
 	fs.DurationVar(&o.refresh, "refresh", time.Minute, "resend an unchanged image after this time, 0 never")
 	fs.IntVar(&o.loadStep, "load-step", 5, "round usage to this many percent")
 	fs.IntVar(&o.quality, "quality", 80, "JPEG quality (30-100)")
+	fs.DurationVar(&o.idleOff, "idle-off", 5*time.Minute, "turn the screen off when nobody uses the PC for this time (10s-24h), 0 never")
 	fs.IntVar(&o.brightness, "brightness", 100, "screen brightness in percent (10-100)")
 	fs.StringVar(&o.template, "template", "dual", "display template, see the templates command")
 	fs.StringVar(&o.colors, "colors", schemes[0].ID, "accent colors, see the colors command")
@@ -163,6 +164,8 @@ func (o options) validate() error {
 		return errors.New("sensor-interval must be 500ms-1m")
 	case findTemplate(o.template) == nil:
 		return fmt.Errorf("unknown template %q", o.template)
+	case o.idleOff != 0 && !between(o.idleOff, 10*time.Second, 24*time.Hour):
+		return errors.New("idle-off must be 0 or 10s-24h")
 	case o.brightness < 10 || o.brightness > 100:
 		return errors.New("brightness must be 10-100")
 	case findScheme(o.colors) == nil:

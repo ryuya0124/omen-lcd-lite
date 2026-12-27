@@ -73,6 +73,11 @@
                                Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 </StackPanel>
                 <StackPanel Spacing="4">
+                    <ComboBox x:Name="IdleBox" Header="PCを使っていないとき画面を消す" HorizontalAlignment="Stretch" SelectionChanged="SettingChanged" />
+                    <TextBlock Text="キーボード、マウス、ゲームパッドに触れると戻ります。" TextWrapping="Wrap"
+                               Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+                <StackPanel Spacing="4">
                     <ComboBox x:Name="HelperBox" Header="純正の表示が動いているとき" HorizontalAlignment="Stretch" SelectionChanged="SettingChanged" />
                     <TextBlock x:Name="HelperText" TextWrapping="Wrap"
                                Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
