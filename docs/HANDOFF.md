@@ -90,7 +90,7 @@ HPの `witmodSdkOther.dll` の `CWitmodHid_SynchronizeImage` を静的に読ん�
 
 ## 7. 未解決・未確認
 
-- `scripts\Install.ps1` と `Uninstall.ps1` は構文とタスク定義の作成だけ確認済み。管理者での実行と、ログオン時の起動は未確認。
+- `scripts\Install.ps1` は管理者で実行し、タスクの起動と、一般権限からの読み直し・停止・再起動まで確認済み。実際のログオン時の起動と `Uninstall.ps1` は未確認。
 - 再起動すると純正ヘルパーも起動する。`wait` のままだと本ツールは待ち続ける。表示するには `suspend` にするか、OMEN Gaming Hub側で止める必要がある。
 - `suspend` は代役のプログラムでのみ確認。純正ヘルパーでは試していない。
 - 残っている短い停止の原因。管理者権限のWPR（DPC/ISR、オーディオ）が必要。
