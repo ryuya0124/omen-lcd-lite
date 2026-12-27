@@ -8,34 +8,38 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-const (
-	helperExe  = "OMENLCDDisplayHelper.exe"
-	helperBusy = 30 * time.Millisecond
-)
+var queryCycles = kernel32.NewProc("QueryProcessCycleTime")
 
-// helperWatch detects whether HP's helper is consuming CPU. A suspended helper
-// does not, so it can stay suspended while this tool owns the display.
-type helperWatch struct{ cpu map[uint32]time.Duration }
-
-func newHelperWatch() *helperWatch { return &helperWatch{cpu: helperCPU()} }
-
-func (w *helperWatch) active() bool {
-	now := helperCPU()
-	defer func() { w.cpu = now }()
-	return helperMoved(w.cpu, now)
+// helperWatch tells whether a competing display program is running. CPU cycles
+// are compared, so a suspended helper counts as inactive.
+type helperWatch struct {
+	names    []string
+	quiet    time.Duration
+	cycles   map[uint32]uint64
+	lastBusy time.Time
 }
 
-func helperMoved(before, now map[uint32]time.Duration) bool {
-	for pid, t := range now {
-		if old, ok := before[pid]; !ok || t-old >= helperBusy {
-			return true
+func newHelperWatch(names []string, quiet time.Duration, now time.Time) *helperWatch {
+	w := &helperWatch{names: names, quiet: quiet}
+	w.observe(w.sample(), now)
+	return w
+}
+
+// active is true until every helper has been idle for the quiet period.
+func (w *helperWatch) active(now time.Time) bool { return w.observe(w.sample(), now) }
+
+func (w *helperWatch) observe(cycles map[uint32]uint64, now time.Time) bool {
+	for pid, c := range cycles {
+		if old, ok := w.cycles[pid]; !ok || c == 0 || c != old {
+			w.lastBusy = now
 		}
 	}
-	return false
+	w.cycles = cycles
+	return len(cycles) > 0 && now.Sub(w.lastBusy) < w.quiet
 }
 
-func helperCPU() map[uint32]time.Duration {
-	out := map[uint32]time.Duration{}
+func (w *helperWatch) sample() map[uint32]uint64 {
+	out := map[uint32]uint64{}
 	snap, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
 	if err != nil {
 		return out
@@ -44,20 +48,26 @@ func helperCPU() map[uint32]time.Duration {
 	var e windows.ProcessEntry32
 	e.Size = uint32(unsafe.Sizeof(e))
 	for err = windows.Process32First(snap, &e); err == nil; err = windows.Process32Next(snap, &e) {
-		if !strings.EqualFold(windows.UTF16ToString(e.ExeFile[:]), helperExe) {
-			continue
+		exe := windows.UTF16ToString(e.ExeFile[:])
+		for _, n := range w.names {
+			if strings.EqualFold(exe, n) {
+				out[e.ProcessID] = processCycles(e.ProcessID)
+			}
 		}
-		h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, e.ProcessID)
-		if err != nil {
-			continue
-		}
-		var created, exited, kernel, user windows.Filetime
-		if windows.GetProcessTimes(h, &created, &exited, &kernel, &user) == nil {
-			// These two are durations in 100 ns units, not dates.
-			ticks := func(f windows.Filetime) int64 { return int64(f.HighDateTime)<<32 | int64(f.LowDateTime) }
-			out[e.ProcessID] = time.Duration((ticks(kernel) + ticks(user)) * 100)
-		}
-		windows.CloseHandle(h)
 	}
 	return out
+}
+
+// processCycles returns 0 when the process cannot be inspected, which observe
+// treats as busy.
+func processCycles(pid uint32) (c uint64) {
+	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
+	if err != nil {
+		return 0
+	}
+	defer windows.CloseHandle(h)
+	if r, _, _ := queryCycles.Call(uintptr(h), uintptr(unsafe.Pointer(&c))); r == 0 {
+		return 0
+	}
+	return c
 }

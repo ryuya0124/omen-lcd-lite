@@ -1,72 +1,101 @@
 package main
 
 import (
+	"bytes"
 	"encoding/binary"
 	"image/jpeg"
-	"math"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 )
 
-func TestRenderFile(t *testing.T) {
-	p := filepath.Join(t.TempDir(), "frame.jpg")
-	for _, s := range []sensors{{57, 30, 41, 100}, noSensors()} {
-		if err := renderFile(p, s, "12:34:56"); err != nil {
-			t.Fatal(err)
+func TestPackets(t *testing.T) {
+	for _, n := range []int{1, payloadSize - 1, payloadSize, payloadSize + 1, 17948} {
+		src := make([]byte, n)
+		for i := range src {
+			src[i] = byte(i*7 + 1)
 		}
-		f, err := os.Open(p)
+		var got []byte
+		for i := range packetCount(n) {
+			var b [reportSize]byte
+			fillPacket(&b, src, i)
+			if b[0] != 2 || b[1] != 0x6e || int(binary.BigEndian.Uint32(b[2:])) != n || int(b[6])<<16|int(b[7])<<8|int(b[8]) != i {
+				t.Fatalf("n=%d packet %d header % x", n, i, b[:headerSize])
+			}
+			got = append(got, b[headerSize:headerSize+int(binary.BigEndian.Uint16(b[9:]))]...)
+		}
+		if !bytes.Equal(got, src) {
+			t.Fatalf("n=%d payload differs", n)
+		}
+	}
+}
+
+func TestRender(t *testing.T) {
+	r, err := newRenderer(80)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []sensors{{57, 30, 41, 100}, noSensors()} {
+		b, err := r.jpeg(newView(s, 5, "12:34"))
 		if err != nil {
 			t.Fatal(err)
 		}
-		c, err := jpeg.DecodeConfig(f)
-		f.Close()
-		if err != nil || c.Width != lcdSize || c.Height != lcdSize {
+		if c, err := jpeg.DecodeConfig(bytes.NewReader(b)); err != nil || c.Width != lcdSize || c.Height != lcdSize {
 			t.Fatalf("config=%+v err=%v", c, err)
 		}
 	}
 }
 
-func sharedMemory(now time.Time, entries map[string]float32) []byte {
-	const size = 1324
-	b := make([]byte, 32+size*len(entries))
-	le := binary.LittleEndian
-	le.PutUint32(b, 0x4D41484D)
-	le.PutUint32(b[8:], 32)
-	le.PutUint32(b[12:], uint32(len(entries)))
-	le.PutUint32(b[16:], size)
-	le.PutUint32(b[20:], uint32(now.Unix()))
-	at := 32
-	for k, v := range entries {
-		copy(b[at:], k)
-		le.PutUint32(b[at+1300:], math.Float32bits(v))
-		at += size
+func TestViewRounding(t *testing.T) {
+	a, b := newView(sensors{57.2, 31, 41, 9}, 5, ""), newView(sensors{56.8, 29, 41.4, 11}, 5, "")
+	if a != b || a.cpuLoad != "30%" || a.cpuTemp != "57°" {
+		t.Fatalf("%+v %+v", a, b)
+	}
+}
+
+func sharedMemory(names []string, gpus ...string) []byte {
+	const size, gpuSize = 1324, 1304
+	b := make([]byte, 32+size*len(names)+gpuSize*len(gpus))
+	for i, v := range []uint32{mahmSignature, 0x20000, 32, uint32(len(names)), size, 0, uint32(len(gpus)), gpuSize} {
+		binary.LittleEndian.PutUint32(b[4*i:], v)
+	}
+	for i, n := range names {
+		copy(b[32+i*size:], n)
+	}
+	for i, n := range gpus {
+		copy(b[32+len(names)*size+i*gpuSize+520:], n)
 	}
 	return b
 }
 
-func TestParseSensors(t *testing.T) {
-	now := time.Unix(1_800_000_000, 0)
-	b := sharedMemory(now, map[string]float32{"CPU temperature": 57, "CPU usage": 30, "GPU1 temperature": 40, "GPU2 temperature": 41, "GPU2 usage": math.MaxFloat32})
-	s := parseSensors(b, "GPU2", now)
-	if s.cpuTemp != 57 || s.cpuLoad != 30 || s.gpuTemp != 41 || !math.IsNaN(s.gpuLoad) {
-		t.Fatalf("unexpected %+v", s)
-	}
-	for name, got := range map[string]sensors{
-		"stale":     parseSensors(b, "GPU2", now.Add(time.Minute)),
-		"truncated": parseSensors(b[:100], "GPU2", now),
-		"empty":     parseSensors(nil, "GPU2", now),
+func TestLocate(t *testing.T) {
+	two := []string{"GPU1 temperature", "GPU2 temperature", "GPU1 usage", "GPU2 usage", "CPU temperature", "CPU usage"}
+	at := func(i int) int { return 32 + i*1324 + mahmValue }
+	for _, c := range []struct {
+		b      []byte
+		gpu    string
+		picked string
+		want   [4]int
+	}{
+		{sharedMemory(two, "AMD Radeon(TM) Graphics", "NVIDIA GeForce RTX 5080"), "auto", "GPU2", [4]int{at(4), at(5), at(1), at(3)}},
+		{sharedMemory(two, "AMD Radeon RX 7900 XTX", "Intel(R) UHD Graphics 770"), "auto", "GPU1", [4]int{at(4), at(5), at(0), at(2)}},
+		{sharedMemory(two, "AMD Radeon(TM) Graphics", "NVIDIA GeForce RTX 5080"), "GPU1", "GPU1", [4]int{at(4), at(5), at(0), at(2)}},
+		{sharedMemory([]string{"GPU temperature", "GPU usage"}, "NVIDIA GeForce RTX 5080"), "auto", "GPU", [4]int{0, 0, at(0), at(1)}},
 	} {
-		if !math.IsNaN(got.cpuTemp) {
-			t.Errorf("%s: %+v", name, got)
+		got, picked, err := locate(c.b, c.gpu)
+		if err != nil || picked != c.picked || got != c.want {
+			t.Errorf("got %v %q %v, want %v %q", got, picked, err, c.want, c.picked)
 		}
+	}
+	if _, _, err := locate(sharedMemory(two)[:500], "auto"); err == nil {
+		t.Error("truncated data accepted")
 	}
 }
 
 func TestAudioGuard(t *testing.T) {
 	g := &audioGuard{limit: 2}
-	steps := []struct {
+	for i, x := range []struct {
 		s    audioState
 		stop bool
 	}{
@@ -74,20 +103,85 @@ func TestAudioGuard(t *testing.T) {
 		{audioState{105, 64, 63}, false},
 		{audioState{3, 0, 0}, false}, // restarted: new baseline
 		{audioState{8, 1, 1}, true},
-	}
-	for i, x := range steps {
+	} {
 		if got := g.observe(x.s) != ""; got != x.stop {
 			t.Errorf("step %d stop=%v", i, got)
 		}
 	}
 }
 
-func TestHelperMoved(t *testing.T) {
-	a := map[uint32]time.Duration{1: time.Second}
-	if helperMoved(a, map[uint32]time.Duration{1: time.Second}) || helperMoved(a, nil) {
-		t.Error("suspended or missing helper reported as active")
+func TestHelperWatch(t *testing.T) {
+	t0 := time.Unix(1_800_000_000, 0)
+	w := &helperWatch{quiet: 3 * time.Second}
+	for i, x := range []struct {
+		sec    int
+		cycles map[uint32]uint64
+		busy   bool
+	}{
+		{0, nil, false},
+		{2, map[uint32]uint64{1: 10}, true},  // started later
+		{4, map[uint32]uint64{1: 10}, true},  // idle, but not long enough
+		{6, map[uint32]uint64{1: 10}, false}, // suspended
+		{8, map[uint32]uint64{1: 11}, true},  // resumed
+		{20, map[uint32]uint64{1: 0}, true},  // cannot be inspected
+		{22, nil, false},                     // gone
+	} {
+		if got := w.observe(x.cycles, t0.Add(time.Duration(x.sec)*time.Second)); got != x.busy {
+			t.Errorf("step %d busy=%v", i, got)
+		}
 	}
-	if !helperMoved(a, map[uint32]time.Duration{1: 2 * time.Second}) || !helperMoved(a, map[uint32]time.Duration{2: 0}) {
-		t.Error("running or new helper not reported")
+}
+
+func TestOptions(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "c.json")
+	write := func(s string) {
+		if err := os.WriteFile(p, []byte(s), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(`{"interval":"10s","quality":70,"on-helper":"exit","clock":true}`)
+	o, err := parseOptions("run", []string{"--config", p, "--quality", "90"})
+	if err != nil || o.interval != 10*time.Second || o.quality != 90 || o.onHelper != onHelperExit || !o.clock {
+		t.Fatalf("%+v %v", o, err)
+	}
+	for _, bad := range []string{`{"nope":1}`, `{"interval":"1ms"}`, `{"on-helper":"x"}`, `{"device":"zz"}`, `{`} {
+		write(bad)
+		if _, err := parseOptions("run", []string{"--config", p}); err == nil {
+			t.Errorf("accepted %s", bad)
+		}
+	}
+}
+
+func BenchmarkFrame(b *testing.B) {
+	r, err := newRenderer(80)
+	if err != nil {
+		b.Fatal(err)
+	}
+	var buf [reportSize]byte
+	for b.Loop() {
+		jpg, _ := r.jpeg(view{"57°", "30%", "41°", "35%", ""})
+		for i := range packetCount(len(jpg)) {
+			fillPacket(&buf, jpg, i)
+		}
+	}
+}
+
+func TestQuietCore(t *testing.T) {
+	if m := quietCore([]cpuCore{{0x3, 0}, {0xC, 0}, {0xC000, 0}}); m != 0xC000 {
+		t.Errorf("desktop: %x", m)
+	}
+	if m := quietCore([]cpuCore{{0x3, 1}, {0x10, 0}, {0x20, 0}, {0xC00, 1}}); m != 0x20 {
+		t.Errorf("hybrid: %x", m)
+	}
+	if quietCore(nil) != 0 {
+		t.Error("no cores")
+	}
+}
+
+func TestSensorFallback(t *testing.T) {
+	a := noSensors()
+	a.cpuLoad = 10
+	if s := a.or(sensors{60, 99, 40, 50}); s != (sensors{60, 10, 40, 50}) {
+		t.Errorf("%+v", s)
 	}
 }

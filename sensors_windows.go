@@ -1,8 +1,6 @@
 package main
 
 import (
-	"bytes"
-	"encoding/binary"
 	"math"
 	"time"
 	"unsafe"
@@ -11,78 +9,81 @@ import (
 )
 
 var (
-	kernel32        = windows.NewLazySystemDLL("kernel32.dll")
-	openFileMapping = kernel32.NewProc("OpenFileMappingW")
+	kernel32       = windows.NewLazySystemDLL("kernel32.dll")
+	getSystemTimes = kernel32.NewProc("GetSystemTimes")
+
+	nvmlDLL         = windows.NewLazySystemDLL("nvml.dll")
+	nvmlInit        = nvmlDLL.NewProc("nvmlInit_v2")
+	nvmlShutdown    = nvmlDLL.NewProc("nvmlShutdown")
+	nvmlHandle      = nvmlDLL.NewProc("nvmlDeviceGetHandleByIndex_v2")
+	nvmlTemperature = nvmlDLL.NewProc("nvmlDeviceGetTemperature")
+	nvmlUtilization = nvmlDLL.NewProc("nvmlDeviceGetUtilizationRates")
 )
 
-// sensors holds one sample. NaN means that no value is available.
-type sensors struct{ cpuTemp, cpuLoad, gpuTemp, gpuLoad float64 }
-
-func noSensors() sensors {
-	n := math.NaN()
-	return sensors{n, n, n, n}
+// sensorReader needs only Windows and the GPU driver. MSI Afterburner is used,
+// if it happens to run, for values that are still missing.
+type sensorReader struct {
+	idle, total uint64
+	nvml        bool
+	gpu         uintptr
+	extra       *mahm
 }
 
-// readSensors reads the shared memory published by MSI Afterburner.
-func readSensors(gpu string) sensors {
-	name := windows.StringToUTF16Ptr("MAHMSharedMemory")
-	h, _, _ := openFileMapping.Call(windows.FILE_MAP_READ, 0, uintptr(unsafe.Pointer(name)))
-	if h == 0 {
-		return noSensors()
+func newSensorReader(gpu string, afterburner bool) *sensorReader {
+	r := &sensorReader{}
+	r.cpuLoad() // the first call only sets the baseline
+	if nvmlInit.Find() == nil {
+		if rc, _, _ := nvmlInit.Call(); rc == 0 {
+			rc, _, _ = nvmlHandle.Call(0, uintptr(unsafe.Pointer(&r.gpu)))
+			r.nvml = rc == 0
+		}
 	}
-	defer windows.CloseHandle(windows.Handle(h))
-	addr, err := windows.MapViewOfFile(windows.Handle(h), windows.FILE_MAP_READ, 0, 0, 0)
-	if err != nil {
-		return noSensors()
+	if afterburner {
+		r.extra = &mahm{gpu: gpu}
 	}
-	defer windows.UnmapViewOfFile(addr)
-	var info windows.MemoryBasicInformation
-	if windows.VirtualQuery(addr, &info, unsafe.Sizeof(info)) != nil || info.RegionSize > 16<<20 {
-		return noSensors()
-	}
-	buf := make([]byte, info.RegionSize)
-	var n uintptr
-	if windows.ReadProcessMemory(windows.CurrentProcess(), addr, &buf[0], uintptr(len(buf)), &n) != nil {
-		return noSensors()
-	}
-	return parseSensors(buf[:n], gpu, time.Now())
+	return r
 }
 
-func parseSensors(b []byte, gpu string, now time.Time) sensors {
-	const (
-		signature = 0x4D41484D // "MAHM"
-		nameSize  = 260
-		dataAt    = 5 * nameSize
-	)
+func (r *sensorReader) close() {
+	if r.nvml {
+		nvmlShutdown.Call()
+	}
+	if r.extra != nil {
+		r.extra.close()
+	}
+}
+
+func (r *sensorReader) read(now time.Time) sensors {
 	s := noSensors()
-	le := binary.LittleEndian
-	if len(b) < 32 || le.Uint32(b) != signature {
-		return s
-	}
-	header, count, size := uint64(le.Uint32(b[8:])), uint64(le.Uint32(b[12:])), uint64(le.Uint32(b[16:]))
-	if size < dataAt+4 || count > 1024 || header+count*size > uint64(len(b)) {
-		return s
-	}
-	if now.Sub(time.Unix(int64(le.Uint32(b[20:])), 0)) > 30*time.Second {
-		return s // Afterburner stopped updating.
-	}
-	for i := uint64(0); i < count; i++ {
-		e := b[header+i*size:]
-		name, _, _ := bytes.Cut(e[:nameSize], []byte{0})
-		v := float64(math.Float32frombits(le.Uint32(e[dataAt:])))
-		if !(v >= 0 && v <= 200) {
-			continue
+	s.cpuLoad = r.cpuLoad()
+	if r.nvml {
+		var t uint32
+		if rc, _, _ := nvmlTemperature.Call(r.gpu, 0, uintptr(unsafe.Pointer(&t))); rc == 0 {
+			s.gpuTemp = float64(t)
 		}
-		switch string(name) {
-		case "CPU temperature":
-			s.cpuTemp = v
-		case "CPU usage":
-			s.cpuLoad = v
-		case gpu + " temperature":
-			s.gpuTemp = v
-		case gpu + " usage":
-			s.gpuLoad = v
+		var u struct{ gpu, memory uint32 }
+		if rc, _, _ := nvmlUtilization.Call(r.gpu, uintptr(unsafe.Pointer(&u))); rc == 0 {
+			s.gpuLoad = float64(u.gpu)
 		}
+	}
+	if r.extra != nil {
+		s = s.or(r.extra.read(now))
 	}
 	return s
+}
+
+// cpuLoad returns the average load since the previous call.
+func (r *sensorReader) cpuLoad() float64 {
+	var idle, kernel, user uint64 // FILETIME; kernel includes idle
+	if ok, _, _ := getSystemTimes.Call(uintptr(unsafe.Pointer(&idle)), uintptr(unsafe.Pointer(&kernel)), uintptr(unsafe.Pointer(&user))); ok == 0 {
+		return math.NaN()
+	}
+	total := kernel + user
+	di, dt := idle-r.idle, total-r.total
+	first := r.total == 0
+	r.idle, r.total = idle, total
+	if first || dt == 0 {
+		return math.NaN()
+	}
+	return 100 * (1 - float64(di)/float64(dt))
 }
