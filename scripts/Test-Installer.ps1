@@ -99,7 +99,7 @@ Check 'general colors hidden' (-not (Find-Element 'ColorBox'))
 Start-Sleep 8 # previews
 $screen = $auto::FromHandle($ui.MainWindowHandle).Current.BoundingRectangle
 "window: $screen"
-$shot = [Drawing.Bitmap]::new($screen.Width, $screen.Height)
+$shot = [Drawing.Bitmap]::new([int]$screen.Width, [int]$screen.Height)
 [Drawing.Graphics]::FromImage($shot).CopyFromScreen([int]$screen.X, [int]$screen.Y, 0, 0, $shot.Size)
 $shot.Save("$env:RUNNER_TEMP\settings.png")
 $list = (Find-Element 'VariantBox').GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
