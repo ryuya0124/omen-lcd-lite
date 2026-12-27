@@ -59,6 +59,7 @@
         <ScrollViewer Grid.Row="2" Grid.Column="1">
             <StackPanel Spacing="20" Padding="0,8,24,24">
                 <ComboBox x:Name="ColorBox" Header="配色" HorizontalAlignment="Stretch" SelectionChanged="SettingChanged" />
+                <ComboBox x:Name="VariantBox" Header="このテンプレートの色" HorizontalAlignment="Stretch" SelectionChanged="SettingChanged" />
                 <StackPanel x:Name="BackgroundPanel" Spacing="8">
                     <TextBlock Text="背景の画像" />
                     <TextBlock x:Name="BackgroundText" TextTrimming="CharacterEllipsis"

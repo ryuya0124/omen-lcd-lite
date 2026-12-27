@@ -206,7 +206,7 @@ func demoReading() reading {
 	r := reading{sensors: sensors{58, 35, 44, 62}, threads: 16}
 	r.facts = facts{
 		factRAM: 46, factRAMUsed: 14.7, factRAMTotal: 32, factVRAM: 58, factVRAMUsed: 9.3, factVRAMTotal: 16,
-		factPower: 214, factPowerLimit: 360, factClock: 2610, factFan: 42, factDown: 12.4e6, factUp: 1.8e6,
+		factPower: 214, factPowerLimit: 360, factClock: 2610, factFan: 42, factFanRPM: 1500, factDriveC: 63, factDriveD: 48, factDriveE: 31, factDriveF: -1, factDown: 12.4e6, factUp: 1.8e6,
 		factDisk: 63, factDiskFree: 689, factDiskTotal: 1863, factUptime: 324, factProcesses: 286, factThreads: 4310,
 	}
 	h := new(history)
@@ -238,11 +238,15 @@ func renderPreview(o options) error {
 	}
 	o.fps = 0 // still pictures
 	list, folder := []template{*findTemplate(o.template)}, false
+	chosen, variant := o.template, o.variant
 	if i, err := os.Stat(o.out); err == nil && i.IsDir() {
 		list, folder = templates, true
 	}
 	for _, t := range list {
-		o.template = t.ID
+		o.template, o.variant = t.ID, 1
+		if t.ID == chosen {
+			o.variant = variant
+		}
 		p, err := newRenderer(o)
 		if err != nil {
 			return err

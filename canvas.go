@@ -68,6 +68,7 @@ const (
 	tech // narrow and technical
 	mono
 	comic
+	square // drawn by this program, see square.go
 )
 
 // fontFiles are the Windows fonts for each weight. They are read from the PC,
@@ -197,6 +198,10 @@ func (c *canvas) face(w weight, size int) font.Face {
 	k := faceKey{w, size}
 	if f := c.faces[k]; f != nil {
 		return f
+	}
+	if w == square {
+		c.faces[k] = squareFace{float64(size)}
+		return c.faces[k]
 	}
 	f, err := opentype.NewFace(loadFont(w), &opentype.FaceOptions{Size: float64(size), DPI: 72, Hinting: font.HintingNone})
 	if err != nil {

@@ -18,6 +18,9 @@ public sealed class TemplateItem : INotifyPropertyChanged
     /// <summary>Draws on the picture of the user.</summary>
     public bool Photo { get; set; }
 
+    /// <summary>Names of the colors, when the template brings its own.</summary>
+    public List<string>? Variants { get; set; }
+
     public string Kind => Animated ? "動く" : "";
 
     [System.Text.Json.Serialization.JsonIgnore]

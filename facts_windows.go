@@ -18,6 +18,7 @@ var (
 	nvmlPowerLimit = nvmlDLL.NewProc("nvmlDeviceGetEnforcedPowerLimit")
 	nvmlClock      = nvmlDLL.NewProc("nvmlDeviceGetClockInfo")
 	nvmlFan        = nvmlDLL.NewProc("nvmlDeviceGetFanSpeed")
+	nvmlFanRPM     = nvmlDLL.NewProc("nvmlDeviceGetFanSpeedRPM") // newer drivers only
 )
 
 const (
@@ -37,6 +38,7 @@ type factReader struct {
 
 	slowAt  time.Time
 	disk    [3]float64
+	drives  [4]float64
 	adapter uint32
 	in, out uint64
 	netAt   time.Time
@@ -88,6 +90,19 @@ func (r *factReader) read(now time.Time, gpu uintptr, nvml bool, out *reading) {
 			}
 		}
 		f[factDisk], f[factDiskFree], f[factDiskTotal] = r.disk[0], r.disk[1], r.disk[2]
+	}
+	if r.wants(factDriveC, factDriveD, factDriveE, factDriveF) {
+		if slow {
+			for i := range r.drives {
+				r.drives[i] = -1
+				root := windows.StringToUTF16Ptr(string(rune('C'+i)) + `:\`)
+				var free, total, all uint64
+				if windows.GetDriveType(root) == windows.DRIVE_FIXED && windows.GetDiskFreeSpaceEx(root, &free, &total, &all) == nil && total > 0 {
+					r.drives[i] = math.Round(100 * float64(total-free) / float64(total))
+				}
+			}
+		}
+		copy(f[factDriveC:], r.drives[:])
 	}
 	if r.wants(factUptime) {
 		f[factUptime] = math.Floor(windows.DurationSinceBoot().Minutes())
@@ -141,6 +156,12 @@ func (r *factReader) gpuFacts(gpu uintptr, f *facts) {
 	}
 	if r.wants(factFan) {
 		f[factFan] = number(nvmlFan)
+	}
+	if r.wants(factFanRPM) && nvmlFanRPM.Find() == nil {
+		m := struct{ version, fan, speed uint32 }{version: 12 | 1<<24}
+		if rc, _, _ := nvmlFanRPM.Call(gpu, uintptr(unsafe.Pointer(&m))); rc == 0 {
+			f[factFanRPM] = float64(m.speed / 10 * 10)
+		}
 	}
 }
 

@@ -38,6 +38,13 @@ jobs:
       - name: Install, update and uninstall
         shell: pwsh
         run: ./scripts/Test-Installer.ps1 -Setup (Get-Item dist/*.exe).FullName
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: settings-window
+          path: ${{ runner.temp }}/settings.png
+          retention-days: 3
       - name: Checksum
         shell: pwsh
         run: |

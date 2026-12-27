@@ -19,6 +19,7 @@ type renderer struct {
 	canvas   *canvas
 	template *template
 	animate  bool
+	variant  int    // from 0
 	warning  string // something optional did not work
 
 	shown   sensors
@@ -41,6 +42,7 @@ func newRenderer(o options) (*renderer, error) {
 		return nil, err
 	}
 	r := &renderer{canvas: c, encoder: e, template: findTemplate(o.template), animate: o.period() <= 200*time.Millisecond, shown: noSensors(), smooth: noFacts()}
+	r.variant = min(o.variant, max(len(variants[o.template]), 1)) - 1
 	if r.animate {
 		// A change must end before the next reading starts another one.
 		c.fade = min(o.fade, o.sensorInterval-50*time.Millisecond)

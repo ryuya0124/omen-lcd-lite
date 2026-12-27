@@ -35,11 +35,16 @@ const (
 	factPowerLimit
 	factClock // GPU, MHz
 	factFan   // GPU, percent
-	factDown  // bytes per second
+	factFanRPM
+	factDown // bytes per second
 	factUp
 	factDisk // system drive, percent used
 	factDiskFree
 	factDiskTotal
+	factDriveC // percent used, also of the next three
+	factDriveD
+	factDriveE
+	factDriveF
 	factUptime // minutes
 	factProcesses
 	factThreads

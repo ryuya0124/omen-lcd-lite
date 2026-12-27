@@ -76,8 +76,28 @@ Check "engine ends without the LCD (exit code $($engine.ExitCode))" ($ended -and
 Check 'engine leaves the helper alone' (-not $touched)
 Check 'no engine left' (Wait-Until { -not (Get-Process omen-lcd-lite -ErrorAction SilentlyContinue) } 45)
 Get-Content "$data\status.txt", "$env:LOCALAPPDATA\omen-lcd-lite\status.txt" -ErrorAction SilentlyContinue
+Check 'licences included' (@(Get-ChildItem "$app\licenses").Count -eq 4 -and (Test-Path "$app\THIRD-PARTY-NOTICES.txt"))
+$null = New-Item -ItemType Directory $config -Force
+'{"template": "omen-list", "variant": 3}' | Set-Content "$config\config.json"
 $ui = Start-Process "$app\ui\OmenLcdLite.Settings.exe" -PassThru
 Check 'settings window opens' (Wait-Until { $ui.Refresh(); -not $ui.HasExited -and $ui.MainWindowHandle -ne 0 })
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
+$auto = [Windows.Automation.AutomationElement]
+function Find-Element([string]$id) {
+    $auto::FromHandle($ui.MainWindowHandle).FindFirst('Descendants', [Windows.Automation.PropertyCondition]::new($auto::AutomationIdProperty, $id))
+}
+Check 'colors of the template offered' (Wait-Until { Find-Element 'VariantBox' })
+Check 'general colors hidden' (-not (Find-Element 'ColorBox'))
+Start-Sleep 8 # previews
+$screen = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+$shot = [Drawing.Bitmap]::new($screen.Width, $screen.Height)
+[Drawing.Graphics]::FromImage($shot).CopyFromScreen(0, 0, 0, 0, $shot.Size)
+$shot.Save("$env:RUNNER_TEMP\settings.png")
+$list = (Find-Element 'VariantBox').GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
+$list.Expand(); Start-Sleep 1
+$entry = $auto::RootElement.FindAll('Descendants', [Windows.Automation.PropertyCondition]::new($auto::NameProperty, 'グレー')) | Select-Object -First 1
+if ($entry) { $entry.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select() }
+Check 'chosen color saved' (Wait-Until { (Get-Content "$config\config.json" -Raw | ConvertFrom-Json).variant -eq 2 })
 
 '== update while everything is running'
 $null = New-Item -ItemType Directory $config -Force

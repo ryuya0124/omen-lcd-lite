@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -53,8 +54,12 @@ func testRenderer(t testing.TB, args ...string) *renderer {
 
 func TestTemplates(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)
-	for _, tpl := range templates {
-		r := testRenderer(t, "--template", tpl.ID, "--fps", "0")
+	for i := range len(templates) + 80 { // the rest are the other colors
+		tpl, variant := templates[i%len(templates)], "1"
+		if i >= len(templates) {
+			tpl, variant = omenTemplates[i%len(omenTemplates)], strconv.Itoa(2+i%7)
+		}
+		r := testRenderer(t, "--template", tpl.ID, "--fps", "0", "--variant", variant)
 		full := demoReading()
 		full.sensors = sensors{95, 100, 90, 100}
 		full.push()
@@ -94,6 +99,11 @@ func TestAnimation(t *testing.T) {
 			t.Errorf("bad entry %q", tpl.ID)
 		}
 		ids[tpl.ID] = true
+	}
+	for id, names := range variants {
+		if !ids[id] || len(names) < 2 {
+			t.Errorf("bad colors of %q", id)
+		}
 	}
 }
 

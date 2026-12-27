@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"slices"
 	"time"
 )
 
@@ -38,6 +39,8 @@ type view struct {
 	threads       int
 	history       *history
 
+	variant int // of the colors, from 0
+
 	t    float64    // seconds, for animation
 	spin [2]float64 // turns that go faster with the load of the CPU and the GPU
 }
@@ -58,7 +61,7 @@ func (t *template) is(flag int) bool { return t.uses&flag != 0 }
 func (t template) MarshalJSON() ([]byte, error) {
 	return json.Marshal(map[string]any{
 		"id": t.ID, "category": t.Category, "name": t.Name, "description": t.Description,
-		"animated": t.is(animated), "photo": t.is(photo),
+		"animated": t.is(animated), "photo": t.is(photo), "variants": variants[t.ID],
 	})
 }
 
@@ -69,6 +72,7 @@ const (
 	clocks = "時計"
 	simple = "シンプル"
 	photos = "画像"
+	omen   = "純正風"
 )
 
 func factMask(list ...fact) (m fact) {
@@ -85,7 +89,9 @@ var (
 	diskFacts = factMask(factDisk, factDiskFree, factDiskTotal)
 )
 
-var templates = []template{
+var templates = slices.Concat(ownTemplates, omenTemplates)
+
+var ownTemplates = []template{
 	{"dual", simple, "CPU / GPU", "温度と使用率を左右に並べる標準表示", usesBoth, 0, drawDual},
 	{"minimal", simple, "ミニマル", "使用率だけの静かな表示", usesLoad, 0, drawMinimal},
 	{"rings", simple, "二重リング", "使用率のリングと温度", usesBoth, 0, drawRings},
@@ -197,6 +203,7 @@ func level(v, lo, hi float64) int {
 
 // view picks what the template shows; the rest stays empty.
 func (t *template) view(r *renderer, now *reading, at time.Time) (v view) {
+	v.variant = r.variant
 	if t.is(usesTemp) {
 		v.cpuTemp, v.gpuTemp = label(now.cpuTemp, "°"), label(now.gpuTemp, "°")
 		v.cpuTempLevel, v.gpuTempLevel = level(r.shown.cpuTemp, 20, 100), level(r.shown.gpuTemp, 20, 100)

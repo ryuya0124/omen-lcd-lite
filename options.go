@@ -28,7 +28,7 @@ type options struct {
 	cpuTempURL, cpuTempKey                                                              string
 	template, colors, background, packetGap                                             string
 	interval, refresh, helperCheck, helperQuiet, maxTime, sensorInterval, idleOff, fade time.Duration
-	quality, loadStep, audioLimit, fps, brightness                                      int
+	quality, loadStep, audioLimit, fps, brightness, variant                             int
 	afterburner, everyFrame, demo                                                       bool
 }
 
@@ -67,6 +67,7 @@ func parseOptions(mode string, args []string) (o options, err error) {
 	fs.IntVar(&o.brightness, "brightness", 100, "screen brightness in percent (10-100)")
 	fs.StringVar(&o.template, "template", "dual", "display template, see the templates command")
 	fs.StringVar(&o.colors, "colors", schemes[0].ID, "accent colors, see the colors command")
+	fs.IntVar(&o.variant, "variant", 1, "color variant of templates that have their own colors")
 	fs.StringVar(&o.background, "background", "", "PNG or JPEG for the image template")
 	fs.IntVar(&o.fps, "fps", 60, "pictures per second (5-60), 0 uses interval")
 	fs.DurationVar(&o.sensorInterval, "sensor-interval", time.Second, "how often to read the sensors at most (500ms-1m)")
@@ -179,6 +180,8 @@ func (o options) validate() error {
 		return errors.New("brightness must be 10-100")
 	case findScheme(o.colors) == nil:
 		return fmt.Errorf("unknown colors %q", o.colors)
+	case o.variant < 1 || o.variant > 99:
+		return errors.New("variant must be 1 or more")
 	case o.refresh < 0 || o.maxTime < 0:
 		return errors.New("times must not be negative")
 	case o.quality < 30 || o.quality > 100 || o.loadStep < 1 || o.loadStep > 25 || o.audioLimit < 1:

@@ -25,6 +25,7 @@ public sealed partial class MainWindow : Window
     private TemplateItem? selected;
     private string background = "";
     private string previewed = "";
+    private string previewedVariant = "";
     private bool loading = true;
     private string? error;
 
@@ -84,6 +85,7 @@ public sealed partial class MainWindow : Window
             ColorBox.ItemsSource = (await engine.ListAsync<NamedItem>("colors")).ConvertAll(c => new Choice(c.Name, "colors", c.Id));
             background = config["background"]?.ToString() ?? "";
             Select(ColorBox, "colors", "ember");
+            ShowVariants(int.TryParse(config["variant"]?.ToString(), out var variant) ? variant : 1);
             // Without fps, a written interval counts; the program does the same.
             var slow = config["fps"] is { } fps ? fps.ToString() == "0" : config["interval"] != null;
             Select(RateBox, slow ? "interval" : "fps", slow ? "10s" : "60");
@@ -140,7 +142,19 @@ public sealed partial class MainWindow : Window
     {
         if (loading || TemplateList.SelectedItem is not TemplateItem t) return;
         selected = t;
+        loading = true;
+        ShowVariants(1);
+        loading = false;
         SettingChanged(sender, e);
+    }
+
+    private void ShowVariants(int number)
+    {
+        var names = selected?.Variants ?? [];
+        VariantBox.ItemsSource = names.Select((name, i) => new Choice(name, "variant", i + 1)).ToList();
+        VariantBox.SelectedIndex = Math.Min(number, names.Count) - 1;
+        VariantBox.Visibility = names.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        ColorBox.Visibility = names.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private static string Value(ComboBox box) => (box.SelectedItem as Choice)?.Value.ToString() ?? "";
@@ -179,8 +193,9 @@ public sealed partial class MainWindow : Window
             config = engine.LoadConfig();
             if (selected != null) config["template"] = selected.Id;
             config["background"] = background;
+            config["variant"] = 1;
             config["fps"] = 0; // unless the chosen rate says otherwise
-            foreach (var box in new[] { ColorBox, RateBox, FadeBox, StepBox, IdleBox, HelperBox })
+            foreach (var box in new[] { ColorBox, VariantBox, RateBox, FadeBox, StepBox, IdleBox, HelperBox })
             {
                 if (box.SelectedItem is Choice c) config[c.Key] = c.Value.DeepClone();
             }
@@ -203,10 +218,13 @@ public sealed partial class MainWindow : Window
     private async Task LoadPreviewsAsync()
     {
         var wanted = Value(ColorBox) + "|" + background;
-        if (wanted == previewed) return;
-        var previews = await engine.PreviewsAsync(background, Value(ColorBox));
+        var variant = VariantBox.SelectedIndex + 1;
+        var chosen = variant > 0 && selected != null ? selected.Id + variant : "";
+        if (wanted == previewed && (chosen == "" || chosen == previewedVariant)) return;
+        var previews = await engine.PreviewsAsync(background, Value(ColorBox), selected?.Id ?? "dual", Math.Max(variant, 1).ToString());
         foreach (var item in templates)
         {
+            if (wanted == previewed && item != selected) continue;
             if (!previews.TryGetValue(item.Id, out var data)) continue;
             var image = new BitmapImage { DecodePixelWidth = 312 };
             using var stream = new MemoryStream(data);
@@ -214,6 +232,7 @@ public sealed partial class MainWindow : Window
             item.Preview = image;
         }
         previewed = wanted;
+        previewedVariant = chosen;
     }
 
     private async void PickBackground(object sender, RoutedEventArgs e)
