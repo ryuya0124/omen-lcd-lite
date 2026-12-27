@@ -199,7 +199,20 @@ func TestFacts(t *testing.T) {
 		}
 	}
 	o.template = "processes"
-	if r = sample(o, false); r.top[0].name == "" || r.top[0].cpu < r.top[1].cpu {
+	// An idle computer may have no busy program at all, so this one works a little.
+	done := make(chan struct{})
+	go func() {
+		for x := 0; ; x++ {
+			select {
+			case <-done:
+				return
+			default:
+			}
+		}
+	}()
+	r = sample(o, false)
+	close(done)
+	if r.top[0].name == "" || r.top[0].cpu < r.top[1].cpu {
 		t.Error("no list of programs")
 	}
 	o.template = "cores"
