@@ -11,11 +11,11 @@ func (s *side) part() float64 { return float64(s.loadLevel) / 1000 }
 func (c *canvas) pair(s *side, x, y, size int, w weight) {
 	big, small, col := s.headline()
 	room := 2*max(x-240, 240-x) - 4
-	c.text(x, y-size*7/8, max(size*2/5, 26), w, s.col, s.name)
+	c.text(x, y-size*7/10-13, max(size*9/20, smallText), w, s.col, s.name)
 	c.value(x, y, c.fit(size, room, w, big), w, col, big)
 	if small != "" {
-		low := max(size/2, 34)
-		c.value(x, y+low*7/8+4, c.fit(low, room, w, small), w, white, small)
+		low := max(size*3/5, 44)
+		c.value(x, y+low*7/10+13, c.fit(low, room, w, small), w, white, small)
 	}
 }
 
@@ -93,12 +93,10 @@ func drawSpeed(c *canvas, v *view) {
 	c.needle(240, 240, 196, 13, 225+0.27*float64(s[0].loadLevel), s[0].col)
 	c.disc(240, 240, 74, rgb(26, 28, 34))
 	c.disc(240, 240, 70, rgb(10, 11, 14))
-	c.text(240, 204, 28, tech, s[0].col, "CPU")
-	c.value(240, 254, 56, tech, s[0].heat(), orDash(s[0].temp))
-	c.value(240, 292, 38, tech, white, orDash(s[0].load))
-	c.text(240, 358, 30, tech, s[1].col, "GPU")
-	c.value(186, 406, 46, tech, s[1].heat(), orDash(s[1].temp))
-	c.value(292, 406, 46, tech, white, orDash(s[1].load))
+	c.text(240, 222, 40, tech, s[0].col, "CPU")
+	c.temperature(&s[0], 240, 280, 66, 122, tech)
+	c.text(240, 358, 40, tech, s[1].col, "GPU")
+	c.temperature(&s[1], 240, 416, 66, 130, tech)
 }
 
 func (c *canvas) speedDial() {
@@ -118,7 +116,7 @@ func (c *canvas) speedDial() {
 		c.stick(x0, y0, x1, y1, w, w, col)
 		if i%10 == 0 {
 			x, y := polar(240, 240, 172, a)
-			c.text(int(x), int(y)+10, 30, tech, col, strconv.Itoa(i*2))
+			c.text(int(x), int(y)+14, 40, tech, col, strconv.Itoa(i*2))
 		}
 	}
 }
@@ -136,10 +134,6 @@ func (c *canvas) twinDials() {
 				col = red
 			}
 			c.stick(x0, y0, x1, y1, 4, 4, col)
-			if k%5 == 0 {
-				tx, ty := polar(x, 220, 64, a)
-				c.text(int(tx), int(ty)+8, 22, tech, gray, strconv.Itoa(k*10))
-			}
 		}
 	}
 }
@@ -152,10 +146,10 @@ func drawTwin(c *canvas, v *view) {
 		c.needle(fx, 220, 88, 9, 225+0.27*float64(s.loadLevel), s.col)
 		c.disc(fx, 220, 13, s.col)
 		c.disc(fx, 220, 6, rgb(10, 11, 14))
-		c.text(x, 300, 32, tech, s.col, s.name)
+		c.text(x, 302, 42, tech, s.col, s.name)
 		big, small, col := s.headline()
-		c.value(x+22-44*i, 360, 64, tech, col, big)
-		c.value(x+46-92*i, 406, 44, tech, white, small)
+		c.value(x+22-44*i, 364, 70, tech, col, big)
+		c.value(x+44-88*i, 416, 50, tech, white, small)
 	}
 }
 
@@ -190,11 +184,11 @@ func drawTurbine(c *canvas, v *view) {
 			fill(mix(rgb(24, 27, 34), s[0].col, shade))
 	}
 	c.ring(ringKey{240, 240, 224, 18, 0, 360}, s[1].loadLevel, s[1].col)
-	c.disc(240, 240, 112, rgb(30, 33, 40))
-	c.disc(240, 240, 107, rgb(10, 11, 14))
+	c.disc(240, 240, 124, rgb(30, 33, 40))
+	c.disc(240, 240, 119, rgb(10, 11, 14))
 	c.rect(239, 196, 2, 92, dim)
 	for i := range s {
-		c.pair(&s[i], 186+108*i, 256, 58, tech)
+		c.pair(&s[i], 182+116*i, 256, 62, tech)
 	}
 }
 
@@ -224,10 +218,10 @@ func drawRadar(c *canvas, v *view) {
 		c.glow(x, y, 40, s.col, 1.2*(1-age)*(1-age))
 		c.disc(x, y, 9, mix(scale(s.col, 60, 100), white, (1-age)*(1-age)))
 		tx := 140 + 200*i
-		c.text(tx, 250, 30, tech, s.col, s.name)
+		c.text(tx, 246, 40, tech, s.col, s.name)
 		big, small, col := s.headline()
-		c.value(tx, 308, 62, tech, col, big)
-		c.value(tx, 348, 40, tech, white, small)
+		c.value(tx, 306, 68, tech, col, big)
+		c.value(tx, 354, 48, tech, white, small)
 	}
 }
 
@@ -325,12 +319,12 @@ func drawOrbit(c *canvas, v *view) {
 	c.disc(240, 240, 80, rgb(20, 22, 32))
 	for i := range sides {
 		big, _, col := sides[i].headline()
-		c.text(240, 190+124*i, 26, tech, sides[i].col, sides[i].name)
-		c.value(240, 235+49*i, 52, tech, col, big)
+		c.text(240, 183+142*i, 38, tech, sides[i].col, sides[i].name)
+		c.value(240, 234+56*i, 62, tech, col, big)
 	}
 	planets(true)
 	for i := range sides {
-		c.value(240, 94+320*i, 46, tech, white, orDash(sides[i].load))
+		c.value(240, 90+336*i, 52, tech, white, orDash(sides[i].load))
 	}
 }
 
@@ -371,10 +365,10 @@ func drawScope(c *canvas, v *view) {
 		c.curve(0, lcdSize, 14, scale(s.col, 22, 100), f)
 		c.curve(0, lcdSize, 7, scale(s.col, 50, 100), f)
 		c.curve(0, lcdSize, 3, mix(s.col, white, 0.35), f)
-		y := 84 + 340*i
-		c.text(142, y, 34, tech, s.col, s.name)
-		c.value(222, y, 50, tech, s.heat(), orDash(s.temp))
-		c.value(326, y, 44, tech, white, orDash(s.load))
+		y := 100 + 316*i
+		c.text(150, y, 40, tech, s.col, s.name)
+		c.temperature(&s, 232, y, 62, 104, tech)
+		c.usage(&s, 326, y, 48, 84, tech)
 	}
 }
 
@@ -385,7 +379,7 @@ func drawHex(c *canvas, v *view) {
 		for col := -5; col <= 5; col++ {
 			x, y := 240+size*1.74*(float64(col)+0.5*float64(row&1)), 240+size*1.51*float64(row)
 			d := math.Hypot(x-240, y-240)
-			if d > 226 || (math.Abs(y-240) < 60 && math.Abs(x-240) < 150) {
+			if d > 226 || (math.Abs(y-240) < 84 && math.Abs(x-240) < 150) {
 				continue
 			}
 			i := 0
@@ -409,9 +403,9 @@ func drawHex(c *canvas, v *view) {
 	for i := range sides {
 		big, small, col := sides[i].headline()
 		x := 166 + 148*i
-		c.text(x, 204, 28, tech, sides[i].col, sides[i].name)
-		c.value(x, 258, 66, tech, col, big)
-		c.value(x, 294, 36, tech, white, small)
+		c.text(x, 194, 40, tech, sides[i].col, sides[i].name)
+		c.value(x, 256, c.fit(72, 142, tech, big), tech, col, big)
+		c.value(x, 306, 48, tech, white, small)
 	}
 }
 
@@ -433,7 +427,7 @@ func drawFlame(c *canvas, v *view) {
 		}
 		big, small, col := s.headline()
 		x := 152 + 176*i
-		c.text(x, 146, 34, tech, s.col, s.name)
+		c.text(x, 142, 42, tech, s.col, s.name)
 		c.value(x, 222, 88, tech, col, big)
 		c.value(x, 270, 48, tech, white, small)
 	}
@@ -487,7 +481,7 @@ func drawLiquid(c *canvas, v *view) {
 	for i, s := range c.sides(v) {
 		x := 138 + 204*i
 		big, small, col := s.headline()
-		c.text(x, 180, 36, tech, white, s.name)
+		c.text(x, 178, 44, tech, white, s.name)
 		c.value(x, 264, 94, tech, col, big)
 		c.value(x, 318, 52, tech, white, small)
 	}

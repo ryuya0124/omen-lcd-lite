@@ -23,37 +23,37 @@ var (
 )
 
 var gearTemplates = []template{
-	{"cockpit", gear, "コックピット", "4つの針の計器と警告灯、時刻", usesBoth | usesClock, allFacts, drawCockpit},
-	{"fighter", gear, "戦闘機HUD", "左右のテープがCPUとGPUのクロック。傾きは負荷の差", usesBoth | animated, watched | cpuMore | gpuMore, drawFighter},
-	{"race", gear, "レーシングダッシュ", "回転灯がCPU、ギアがGPUの電力状態", usesBoth, allFacts, drawRace},
-	{"tacho", gear, "タコメーター", "針がCPUの実クロック。内側にGPUの計器", usesBoth, cpuMore | gpuMore, drawTacho},
-	{"titan", gear, "重装リング", "6項目の太い目盛りと7個の値", usesBoth, allFacts, drawTitan},
-	{"core-reactor", gear, "炉心", "5本のリングが光る炉心", usesBoth | animated, allFacts, drawCoreReactor},
-	{"panel-meters", gear, "工業用メーター", "白い文字盤の針メーター4つ", usesBoth, allFacts, drawPanelMeters},
-	{"nixie", gear, "ニキシー管", "放電管の数字で温度・使用率・クロック・電力", usesBoth | animated, factMask(factCPUClock, factPower), drawNixie},
-	{"led-wall", gear, "LEDウォール", "8項目のLEDバー", usesBoth, allFacts, drawLEDWall},
-	{"annunciator", gear, "警告灯パネル", "高温・電力制限・メモリ不足などを16個の灯で警告", usesBoth, watched, drawAnnunciator},
-	{"command", gear, "司令室", "グラフと数値を並べた監視画面", usesBoth | usesHistory | usesClock, allFacts, drawCommand},
-	{"cyber", gear, "サイバーHUD", "斜めのパネルと走査線", usesBoth | animated, allFacts, drawCyber},
-	{"telemetry", gear, "テレメトリー", "20個以上の値を一覧", usesBoth, allFacts, drawTelemetry},
-	{"timeline", gear, "積層タイムライン", "6項目の推移を重ねて表示", usesBoth | usesHistory, allFacts, drawTimeline},
-	{"lab-scope", gear, "4現象オシロ", "使用率・温度・電力の4本の波形", usesBoth | usesHistory, gpuMore, drawLabScope},
-	{"vitals", gear, "バイタルモニター", "心電図のような波形。忙しいほど脈が速い", usesBoth | animated, allFacts, drawVitals},
-	{"terminal", gear, "ターミナル", "スレッド別のバーと動いているプログラム", usesBoth | usesCores | usesTop, memMore | cpuMore, drawTerminal},
-	{"console", gear, "コンソール", "枠で区切ったCPU・メモリ・通信・プログラム", usesBoth | usesHistory | usesTop, allFacts, drawConsole},
-	{"processes", gear, "プログラム順位", "CPUをよく使うプログラム上位5つ", usesBoth | usesTop, cpuMore | ramFacts, drawProcesses},
-	{"spider", gear, "6軸チャート", "CPU・GPU・メモリ・VRAM・電力・ドライブの偏り", usesBoth, allFacts, drawSpider},
-	{"sonar", gear, "ソナー", "スレッドごとの負荷を走査線が照らす", usesBoth | usesCores | animated, cpuMore, drawSonar},
-	{"honeycomb", gear, "ハニカムコア", "スレッドごとの六角形が熱を帯びる", usesBoth | usesCores, memMore, drawHoneycomb},
-	{"core-map", gear, "コアのヒートマップ", "スレッド別の使用率を時間の流れで表示", usesBoth | usesHistory | usesCores, cpuMore, drawCoreMap},
-	{"core-tower", gear, "コアタワー", "スレッドごとのLEDの塔", usesBoth | usesCores, cpuMore, drawCoreTower},
-	{"cpu-lab", gear, "CPU解析", "実クロック・割り込み・切り替え回数まで", usesBoth | usesHistory, cpuMore | memMore, drawCPULab},
-	{"gpu-lab", gear, "GPU解析", "3種のクロック・電力・PCIe・動画処理まで", usesBoth | usesHistory, gpuMore | vramFacts, drawGPULab},
-	{"memory-map", gear, "メモリマップ", "使用中・キャッシュ・空きをマス目で表示", 0, memMore | factMask(factMemLoad), drawMemoryMap},
-	{"storage", gear, "ストレージ監視", "読み書きの速さ・回数・待ち・温度", usesHistory, ioFacts | diskFacts | driveFacts, drawStorage},
-	{"net-ops", gear, "通信監視", "送受信の推移・累計・回線速度", usesHistory, netMore, drawNetOps},
-	{"circuit", gear, "基板", "配線を流れる光が通信や読み書きを表す", usesBoth | animated, allFacts, drawCircuit},
-	{"plant", gear, "発電所", "電力と熱の流れを配管図で表示", usesBoth | animated, allFacts, drawPlant},
+	{"cockpit", gear, "コックピット", "4つの針の計器と警告灯、時刻", usesBoth | usesClock | pages, allFacts, drawCockpit},
+	{"fighter", gear, "戦闘機HUD", "左右の枠がCPUとGPUのクロック。傾きは負荷の差", usesBoth | animated | pages, watched | cpuMore | gpuMore, drawFighter},
+	{"race", gear, "レーシングダッシュ", "回転灯がCPU、ギアがGPUの電力状態", usesBoth | pages, allFacts, drawRace},
+	{"tacho", gear, "タコメーター", "針がCPUの実クロック。温度と使用率を交互に表示", usesBoth | pages, cpuMore | gpuMore, drawTacho},
+	{"titan", gear, "重装リング", "6項目の太い目盛りと中央の温度", usesBoth | pages, allFacts, drawTitan},
+	{"core-reactor", gear, "炉心", "4本のリングが光る炉心", usesBoth | animated | pages, allFacts, drawCoreReactor},
+	{"panel-meters", gear, "工業用メーター", "白い文字盤の大きな針メーター2つ", usesBoth | pages, allFacts, drawPanelMeters},
+	{"nixie", gear, "ニキシー管", "放電管の数字で温度と使用率", usesBoth | animated | pages, factMask(factCPUClock, factPower, factClock), drawNixie},
+	{"led-wall", gear, "LEDウォール", "5項目のLEDバー", usesBoth | pages, allFacts, drawLEDWall},
+	{"annunciator", gear, "警告灯パネル", "高温・電力制限・メモリ不足などを9個の灯で警告", usesBoth | pages, watched, drawAnnunciator},
+	{"command", gear, "司令室", "グラフと数値を並べた監視画面", usesBoth | usesHistory | usesClock | pages, allFacts, drawCommand},
+	{"cyber", gear, "サイバーHUD", "斜めのパネルと走査線", usesBoth | animated | pages, allFacts, drawCyber},
+	{"telemetry", gear, "テレメトリー", "20個の値を5個ずつ切り替え", usesBoth | pages, allFacts, drawTelemetry},
+	{"timeline", gear, "積層タイムライン", "使用率と温度の推移を4段で表示", usesBoth | usesHistory | pages, allFacts, drawTimeline},
+	{"lab-scope", gear, "4現象オシロ", "使用率・温度・電力の4本の波形", usesBoth | usesHistory | pages, gpuMore, drawLabScope},
+	{"vitals", gear, "バイタルモニター", "心電図のような波形。忙しいほど脈が速い", usesBoth | animated | pages, allFacts, drawVitals},
+	{"terminal", gear, "ターミナル", "スレッド別のバーと動いているプログラム", usesBoth | usesCores | usesTop | pages, memMore | cpuMore, drawTerminal},
+	{"console", gear, "コンソール", "枠で区切ったCPU・GPU・プログラム", usesBoth | usesHistory | usesTop | pages, allFacts, drawConsole},
+	{"processes", gear, "プログラム順位", "CPUをよく使うプログラム上位4つ", usesBoth | usesTop | pages, cpuMore | ramFacts, drawProcesses},
+	{"spider", gear, "6軸チャート", "CPU・GPU・メモリ・VRAM・電力・ドライブの偏り", usesBoth | pages, allFacts, drawSpider},
+	{"sonar", gear, "ソナー", "スレッドごとの負荷を走査線が照らす", usesBoth | usesCores | animated | pages, cpuMore, drawSonar},
+	{"honeycomb", gear, "ハニカムコア", "スレッドごとの六角形が熱を帯びる", usesBoth | usesCores | pages, memMore, drawHoneycomb},
+	{"core-map", gear, "コアのヒートマップ", "スレッド別の使用率を時間の流れで表示", usesBoth | usesHistory | usesCores | pages, cpuMore, drawCoreMap},
+	{"core-tower", gear, "コアタワー", "スレッドごとのLEDの塔", usesBoth | usesCores | pages, cpuMore, drawCoreTower},
+	{"cpu-lab", gear, "CPU解析", "実クロック・割り込み・切り替え回数まで", usesBoth | usesHistory | pages, cpuMore | memMore, drawCPULab},
+	{"gpu-lab", gear, "GPU解析", "3種のクロック・電力・PCIe・動画処理まで", usesBoth | usesHistory | pages, gpuMore | vramFacts, drawGPULab},
+	{"memory-map", gear, "メモリマップ", "使用中・キャッシュ・空きをマス目で表示", pages, memMore | factMask(factMemLoad), drawMemoryMap},
+	{"storage", gear, "ストレージ監視", "読み書きの速さ・回数・待ち・温度", usesHistory | pages, ioFacts | diskFacts | driveFacts, drawStorage},
+	{"net-ops", gear, "通信監視", "送受信の推移・累計・回線速度", usesHistory | pages, netMore, drawNetOps},
+	{"circuit", gear, "基板", "配線を流れる光が通信や読み書きを表す", usesBoth | animated | pages, allFacts, drawCircuit},
+	{"plant", gear, "発電所", "電力と熱の流れを配管図で表示", usesBoth | animated | pages, allFacts, drawPlant},
 }
 
 var phosphors = [4]rgba{hex(0x3CFF78), hex(0xFFB22E), hex(0x58C8FF), hex(0xE8ECF2)}
@@ -154,26 +154,6 @@ func chord(y int) int {
 
 func (c *canvas) left(x, y, size int, w weight, col rgba, s string) {
 	c.live(spot{x, y, size, 5}, x, y, size, w, col, s)
-}
-
-// entry is a line with a name on the left and a value with its unit on the right.
-// The unit is left out when the place is too narrow.
-func (c *canvas) entry(x0, x1, y, size int, w weight, name rgba, n, value, unit string) {
-	small := max(size*3/4, 18)
-	if unit != "" && c.measure(w, size, n+value)+c.measure(w, small, unit)+9 > x1-x0 {
-		unit = ""
-	}
-	c.textAt(x0, y, size, w, name, n)
-	if unit != "" {
-		c.live(spot{x1, y, size, 7}, x1-c.measure(w, small, unit), y, small, w, gray, unit)
-		x1 -= c.measure(w, small, unit) + 3
-	}
-	c.live(spot{x0, y, size, 6}, x1-c.measure(w, size, value), y, size, w, white, value)
-}
-
-func (c *canvas) fact(v *view, x0, x1, y, size int, w weight, name rgba, f fact) {
-	n, value, unit := v.tell(f)
-	c.entry(x0, x1, y, size, w, name, n, value, unit)
 }
 
 // traffic is green, then amber, then red.
@@ -325,9 +305,9 @@ func (v *view) alarms() [16]alarm {
 
 func (a *alarm) color() rgba { return [3]rgba{hex(0x3CE07A), amber, red}[a.state] }
 
-// alert is the worst alarm in words.
+// alert is the worst alarm in words, or nothing.
 func (v *view) alert() (string, rgba) {
-	worst := alarm{"ALL NORMAL", 0}
+	worst := alarm{}
 	for _, a := range v.alarms() {
 		if a.state > worst.state {
 			worst = a
@@ -336,50 +316,126 @@ func (v *view) alert() (string, rgba) {
 	return worst.name, worst.color()
 }
 
-// clockFace is the still part of a small round instrument.
-func (c *canvas) clockFace(x, y, r int, col rgba, name string) {
-	fx, fy, fr := float64(x), float64(y), float64(r)
-	c.disc(fx, fy, fr, hex(0x3A404C))
-	c.disc(fx, fy, fr-3, hex(0x0C0E13))
-	for i := range 11 {
-		a := -135 + 27*float64(i)
-		x0, y0 := polar(x, y, fr-6, a)
-		x1, y1 := polar(x, y, fr-17+float64(i%2)*5, a)
-		shade := gray
-		if i >= 9 {
-			shade = red
+// tellable is the width of the round screen that a line of text can use.
+func tellable(y, size int) int { return 2*min(chord(y), chord(y-size*7/10)) - 6 }
+
+// say writes a name, a number and its unit as one centered line.
+func (c *canvas) say(x, y, size, room int, w weight, name rgba, n, value, unit string) {
+	small, gap := 0, 0
+	for ; ; size-- {
+		small, gap = max(size*6/10, unitText), size/5
+		width := c.measure(w, size, value)
+		if n != "" {
+			width += c.measure(w, size, n) + gap
 		}
-		c.stick(x0, y0, x1, y1, 3, 3, shade)
+		if unit != "" {
+			width += c.measure(w, small, unit) + gap
+		}
+		if width <= room {
+			break
+		}
+		if size <= smallText {
+			if unit == "" {
+				break
+			}
+			unit = ""
+			size++
+		}
 	}
-	c.text(x, y-r/3, 24, tech, col, name)
+	list := make([]part, 0, 3)
+	if n != "" {
+		list = append(list, part{size, w, name, n})
+	}
+	list = append(list, part{size, w, white, value})
+	if unit != "" {
+		list = append(list, part{small, w, gray, unit})
+	}
+	c.parts(x, y, gap, list...)
 }
 
-func (c *canvas) clockNeedle(x, y, r, level int, col rgba, value string) {
-	c.liveText(x, y+r*2/3, 34, tech, white, value)
-	c.needle(float64(x), float64(y), float64(r-14), 7, -135+0.27*float64(level), col)
-	c.disc(float64(x), float64(y), 7, hex(0x8890A0))
+// ticker shows one of the facts, and another one every few seconds. That keeps
+// the letters large enough to read from a distance.
+func (c *canvas) ticker(v *view, y, size int, name rgba, list ...fact) {
+	n, value, unit := v.tell(list[v.page%len(list)])
+	c.say(240, y, size, tellable(y, size), tech, name, n, value, unit)
+}
+
+// status shows the worst alarm, or facts while everything is normal.
+func (c *canvas) status(v *view, y, size int, name rgba, list ...fact) {
+	text, col := v.alert()
+	if text == "" {
+		c.ticker(v, y, size, name, list...)
+		return
+	}
+	if c.measure(tech, size, text) > tellable(y, size) {
+		text, _, _ = strings.Cut(text, " ")
+	}
+	c.liveText(240, y, size, tech, col, text)
+}
+
+// temperature and usage write the number of a side, smaller where it is narrow.
+func (c *canvas) temperature(s *side, x, y, size, room int, w weight) {
+	t := orDash(s.temp)
+	c.value(x, y, c.fit(size, room, w, t), w, s.heat(), t)
+}
+
+func (c *canvas) usage(s *side, x, y, size, room int, w weight) {
+	t := orDash(s.load)
+	c.value(x, y, c.fit(size, room, w, t), w, white, t)
+}
+
+// short text that fits into a width
+func (c *canvas) clip(w weight, size, room int, s string) string {
+	r := []rune(s)
+	for n := len(r); n > 1; n-- {
+		if t := cut(s, n); c.measure(w, size, t) <= room {
+			return t
+		}
+	}
+	return s
+}
+
+func cut(s string, n int) string {
+	r := []rune(s)
+	if len(r) > n {
+		return string(r[:n-1]) + "…"
+	}
+	return s
 }
 
 func drawCockpit(c *canvas, v *view) {
-	places := [4][2]int{{133, 152}, {347, 152}, {133, 332}, {347, 332}}
-	names := [4]string{"CPU", "GPU", "RAM", "WATT"}
-	const r = 88
+	places := [4][2]int{{138, 146}, {342, 146}, {138, 336}, {342, 336}}
+	cols := [4]rgba{c.cpu, c.gpu, ramColor, amber}
+	const r = 92
 	c.still(func() {
 		c.disc(240, 240, 240, hex(0x14171D))
 		for i, p := range places {
-			c.clockFace(p[0], p[1], r, []rgba{c.cpu, c.gpu, ramColor, amber}[i], names[i])
+			fx, fy := float64(p[0]), float64(p[1])
+			c.disc(fx, fy, r, hex(0x3A404C))
+			c.disc(fx, fy, r-3, hex(0x0C0E13))
+			for k := range 11 {
+				a := -135 + 27*float64(k)
+				x0, y0 := polar(p[0], p[1], r-6, a)
+				x1, y1 := polar(p[0], p[1], r-18+float64(k%2)*5, a)
+				shade := gray
+				if k >= 9 {
+					shade = red
+				}
+				c.stick(x0, y0, x1, y1, 4, 4, shade)
+			}
+			c.text(p[0], p[1]-18, 38, tech, cols[i], []string{"CPU", "GPU", "RAM", "PWR"}[i])
 		}
 	})
 	levels := [4]int{v.cpuLoadLevel, v.gpuLoadLevel, v.part(factRAM), v.ratio(factPower, factPowerLimit)}
 	texts := [4]string{orDash(v.cpuTemp), orDash(v.gpuTemp), number(v.facts[factRAM], "%"), number(v.facts[factPower], "")}
 	for i, p := range places {
-		c.clockNeedle(p[0], p[1], r, levels[i], []rgba{c.cpu, c.gpu, ramColor, amber}[i], texts[i])
+		c.value(p[0], p[1]+62, c.fit(62, 116, tech, texts[i]), tech, white, texts[i])
+		c.needle(float64(p[0]), float64(p[1]), r-14, 8, -135+0.27*float64(levels[i]), cols[i])
+		c.disc(float64(p[0]), float64(p[1]), 8, hex(0x8890A0))
 	}
-	c.liveText(240, 54, 38, tech, white, v.clock)
-	name, col := v.alert()
-	c.liveText(240, 444, 24, tech, col, name)
-	// lamps between the instruments
-	for i, a := range v.alarms() {
+	c.liveText(240, 50, 40, tech, white, v.clock)
+	c.status(v, 460, 38, gray, factDiskTemp)
+	for i, a := range v.alarms() { // lamps between the instruments
 		at := -28.0 + 56*float64(i%8)/7 + 90
 		if i >= 8 {
 			at += 180
@@ -393,85 +449,47 @@ func drawCockpit(c *canvas, v *view) {
 	}
 }
 
-// tape is a moving scale; the value is at the middle.
-func (c *canvas) tape(x, y, h int, value, step float64, right bool, col rgba) {
-	if value < 0 {
-		return
-	}
-	const gap = 38.0
-	first := math.Floor(value/step) - 3
-	for i := range 8 {
-		n := first + float64(i)
-		py := float64(y) - (n-value/step)*gap
-		d := math.Abs(py-float64(y)) / float64(h)
-		if d > 1 || n < 0 {
-			continue
-		}
-		shade := scale(col, int(100*(1-0.6*d)), 100)
-		dir := 1
-		if right {
-			dir = -1
-		}
-		c.rect(min(x, x+dir*14), int(py), 14, 3, shade)
-		if math.Abs(py-float64(y)) < 28 {
-			continue
-		}
-		s := fmt.Sprintf("%.1f", n*step/1000)
-		tx := x + 20
-		if right {
-			tx = x - 20 - c.measure(tech, 22, s)
-		}
-		c.textAt(tx, int(py)+9, 22, tech, shade, s)
-	}
-}
-
 func drawFighter(c *canvas, v *view) {
 	green := mix(c.gpu, hex(0x3CFF78), 0.55)
 	tilt := float64(v.cpuLoadLevel-v.gpuLoadLevel) / 1000 * 32
 	c.wash(hex(0x07131E), hex(0x101208))
 	climb := 14 * wave(v.t*0.05)
 	c.at(240, 240+climb, 1, tilt).poly(-340, 0, 340, 0, 340, 400, -340, 400).fill(hex(0x161309))
-	c.at(240, 240+climb, 1, tilt).poly(-108, -1, -34, -1, -34, 2, -108, 2).poly(34, -1, 108, -1, 108, 2, 34, 2).fill(green)
-	for i := -2; i <= 2; i++ {
-		if i == 0 {
-			continue
-		}
-		y, n := float64(42*i), 62.0
-		p := c.at(240, 240+climb, 1, tilt)
-		p.poly(-n, y, -26, y, -26, y+2, -n, y+2).poly(26, y, n, y, n, y+2, 26, y+2)
-		p.fill(scale(green, 55, 100))
+	c.at(240, 240+climb, 1, tilt).poly(-84, -1, -34, -1, -34, 2, -84, 2).poly(34, -1, 84, -1, 84, 2, 34, 2).fill(green)
+	for i := -1; i <= 1; i += 2 {
+		y := float64(38 * i)
+		c.at(240, 240+climb, 1, tilt).poly(-58, y, -26, y, -26, y+2, -58, y+2).poly(26, y, 58, y, 58, y+2, 26, y+2).fill(scale(green, 55, 100))
 	}
 	c.at(240, 240, 1, 0).poly(-26, 0, -9, 0, 0, 11, 9, 0, 26, 0, 26, 3, 10, 3, 0, 15, -10, 3, -26, 3).fill(white)
 	for i, f := range [2]fact{factCPUClock, factClock} {
-		x := []int{50, 430}[i]
-		c.rect(x, 144, 2, 192, scale(green, 40, 100))
-		c.tape(x, 240, 88, v.smooth[f], 200, i == 1, green)
-		bx := []int{36, 354}[i]
-		c.rect(bx, 220, 90, 40, hex(0x040806))
-		c.box(bx, 220, 90, 40, green)
-		c.liveText(bx+45, 252, 34, tech, white, ghz(v.facts[f]))
-		c.text([]int{118, 362}[i], 372, 22, tech, green, []string{"CPU GHz", "GPU GHz"}[i])
+		x, bx, dir := []int{26, 454}[i], []int{26, 336}[i], 1-2*i
+		c.rect(x, 172, 2, 136, scale(green, 40, 100))
+		// the scale moves behind the box with the value
+		if value := v.smooth[f]; value >= 0 {
+			for k := -3; k <= 3; k++ {
+				y := 240 + int(22*(float64(k)+frac(value/200)))
+				c.rect(min(x, x+dir*20), y, 20, 3, scale(green, 70, 100))
+			}
+		}
+		c.rect(bx, 212, 118, 56, hex(0x040806))
+		c.box(bx, 212, 118, 56, green)
+		c.liveText(bx+59, 257, 48, tech, white, ghz(v.facts[f]))
 	}
 	for i, s := range c.sides(v) {
-		x := []int{164, 316}[i]
-		c.value(x, 96, 48, tech, s.heat(), orDash(s.temp))
-		c.liveText(x, 126, 26, tech, green, s.name+" "+orDash(s.load))
+		x := []int{158, 322}[i]
+		c.temperature(&s, x, 104, 74, 150, tech)
+		c.say(x, 156, 40, 156, tech, green, s.name, orDash(s.load), "")
 	}
-	// heading: the power
-	c.liveText(240, 46, 26, tech, white, number(v.facts[factPower], " W"))
-	c.at(240, 54, 1, 0).poly(-8, 0, 8, 0, 0, 10).fill(green)
-	name, col := v.alert()
-	c.liveText(240, 350, 22, tech, col, name)
-	c.fact(v, 96, 230, 408, 24, tech, green, factRAM)
-	c.fact(v, 250, 384, 408, 24, tech, green, factVRAM)
-	c.fact(v, 172, 308, 440, 24, tech, green, factFanRPM)
+	c.at(240, 40, 1, 0).poly(-10, 0, 10, 0, 0, 13).fill(green)
+	c.status(v, 366, 50, green, factPower, factVRAM, factRAM, factDiskTemp)
+	c.ticker(v, 424, 42, green, factFanRPM, factFanRPM, factDiskTemp, factPower)
 }
 
 func drawRace(c *canvas, v *view) {
 	n := 17
 	for i := range n {
 		at := float64(i) / float64(n-1)
-		x, y := polar(240, 240, 220, -66+132*at)
+		x, y := polar(240, 240, 222, -66+132*at)
 		col := hex(0x34E070)
 		if at > 0.45 {
 			col = red
@@ -486,41 +504,30 @@ func drawRace(c *canvas, v *view) {
 			c.disc(x, y, 11, scale(col, 16, 100))
 		}
 	}
-	state := number(v.facts[factPState], "")
-	if v.facts[factPState] < 0 {
-		state = "N"
+	state := "N"
+	if v.facts[factPState] >= 0 {
+		state = number(v.facts[factPState], "")
 	}
-	c.round(188, 62, 104, 146, 14, hex(0x15181F))
-	c.liveText(240, 166, 112, tech, white, state)
-	c.text(240, 198, 24, tech, gray, "P-ST")
-	s := c.sides(v)
-	for i := range 2 {
-		x := []int{124, 356}[i]
-		c.text(x, 114, 26, tech, s[i].col, s[i].name)
-		c.value(x, 164, 54, tech, s[i].heat(), orDash(s[i].temp))
-		c.span(x, 202, 32, tech, white, []string{ghz(v.facts[factCPUClock]), ghz(v.facts[factClock])}[i], "")
+	c.round(190, 54, 100, 150, 14, hex(0x15181F))
+	c.liveText(240, 178, 138, tech, white, state)
+	for i, s := range c.sides(v) {
+		x := []int{122, 358}[i]
+		c.text(x, 128, 40, tech, s.col, s.name)
+		c.temperature(&s, x, 192, 70, 126, tech)
 	}
-	c.rect(20, 218, 440, 2, hex(0x303642))
-	bars := [2]struct {
+	c.rect(20, 212, 440, 2, hex(0x303642))
+	for i, b := range [2]struct {
 		name, value string
 		level       int
-	}{{"GPU", orDash(v.gpuLoad), v.gpuLoadLevel}, {"PWR", number(v.facts[factPower], "W"), v.ratio(factPower, factPowerLimit)}}
-	for i, b := range bars {
-		y := 230 + 36*i
-		c.textAt(26, y+23, 26, tech, gray, b.name)
-		c.leds(88, y, 284, 28, 30, b.level, traffic)
-		c.textRight(456, y+24, 30, tech, white, b.value)
+	}{{"GPU", orDash(v.gpuLoad), v.gpuLoadLevel}, {"PWR", number(v.facts[factPower], "W"), v.ratio(factPower, factPowerLimit)}} {
+		y := 224 + 56*i
+		c.textAt(18+4*i, y+36, 40, tech, gray, b.name)
+		c.leds(110, y, 230, 44, 21, b.level, traffic)
+		c.textRight(462-6*i, y+38, 48, tech, white, b.value)
 	}
-	c.rect(30, 304, 420, 2, hex(0x303642))
-	for i, f := range []fact{factRAMUsed, factVRAMUsed, factFanRPM, factDiskTemp} {
-		x, y := 100+140*i, 330
-		if i == 3 {
-			x, y = 240, 394
-		}
-		name, value, unit := v.tell(f)
-		c.text(x, y, 22, tech, []rgba{c.cpu, c.gpu, amber}[i%3], name)
-		c.span(x, y+34, 36, tech, white, value, unit)
-	}
+	c.rect(34, 336, 412, 2, hex(0x303642))
+	c.ticker(v, 386, 54, amber, factCPUClock, factRAMUsed, factFanRPM)
+	c.ticker(v, 438, 44, c.gpu, factClock, factVRAM, factDiskTemp)
 }
 
 func drawTacho(c *canvas, v *view) {
@@ -542,25 +549,22 @@ func drawTacho(c *canvas, v *view) {
 			x1, y1 := polar(240, 240, 224-long, a)
 			c.stick(x0, y0, x1, y1, w, w, col)
 			if i%10 == 0 {
-				x, y := polar(240, 240, 176, a)
-				c.text(int(x), int(y)+15, 44, tech, white, strconv.Itoa(i/10))
+				x, y := polar(240, 240, 174, a)
+				c.text(int(x), int(y)+16, 48, tech, white, strconv.Itoa(i/10))
 			}
 		}
-		c.text(240, 124, 22, tech, gray, "CPU GHz")
+		c.text(240, 134, 38, tech, gray, "GHz")
 	})
-	c.ring(ringKey{146, 220, 46, 8, -135, 270}, v.gpuLoadLevel, c.gpu)
-	c.ring(ringKey{334, 220, 46, 8, -135, 270}, v.ratio(factPower, factPowerLimit), amber)
-	c.text(146, 212, 22, tech, c.gpu, "GPU")
-	c.text(334, 212, 22, tech, amber, "W")
-	c.liveText(146, 240, 30, tech, white, strings.TrimSuffix(orDash(v.gpuLoad), "%"))
-	c.liveText(334, 240, 30, tech, white, number(v.facts[factPower], ""))
-	s := c.sides(v)
-	c.liveText(240, 172, 50, tech, white, ghz(v.facts[factCPUClock]))
-	for i := range 2 {
-		c.entry(136, 344, 318+36*i, 32, tech, s[i].col, s[i].name, orDash(s[i].temp)+" "+orDash(s[i].load), "")
+	c.liveText(240, 204, 80, tech, white, ghz(v.facts[factCPUClock]))
+	for i, s := range c.sides(v) {
+		y := 324 + 58*i
+		text := orDash(s.temp)
+		if v.page%2 == 1 {
+			text = orDash(s.load)
+		}
+		c.textAt(150, y-6, 40, tech, s.col, s.name)
+		c.value(282, y, c.fit(62, 108, tech, text), tech, []rgba{s.heat(), white}[v.page%2], text)
 	}
-	c.fact(v, 156, 324, 394, 24, tech, gray, factClock)
-	c.fact(v, 172, 308, 424, 24, tech, gray, factFanRPM)
 	c.needle(240, 240, 186, 10, -135+270*min(max(v.smooth[factCPUClock], 0)/most, 1), c.cpu)
 	c.disc(240, 240, 19, hex(0x343A46))
 	c.disc(240, 240, 9, hex(0x12141A))
@@ -584,230 +588,196 @@ func drawTitan(c *canvas, v *view) {
 			if k*1000 >= m.level*n {
 				col = scale(col, 15, 100)
 			}
-			c.arc(240, 240, 222, 26, start+4.5*float64(k), 3.6, col)
+			c.arc(240, 240, 226, 22, start+4.5*float64(k), 3.6, col)
 		}
-		x, y := polar(240, 240, 164, start+27)
-		c.text(int(x), int(y)-4, 23, tech, m.col, m.name)
-		c.liveText(int(x), int(y)+26, 32, tech, white, m.value)
+		x, y := polar(240, 240, 158, start+27)
+		c.text(int(x), int(y)-6, 38, tech, m.col, m.name)
+		c.liveText(int(x), int(y)+30, 44, tech, white, m.value)
 	}
 	for i, col := range []rgba{hex(0x2A2F3A), hex(0x0B0D11)} {
-		c.at(240, 240, 122-3*float64(i), 0).poly(-0.5, -0.866, 0.5, -0.866, 1, 0, 0.5, 0.866, -0.5, 0.866, -1, 0).fill(col)
+		c.at(240, 240, 88-3*float64(i), 0).poly(-0.5, -0.866, 0.5, -0.866, 1, 0, 0.5, 0.866, -0.5, 0.866, -1, 0).fill(col)
 	}
-	for i := range 2 {
-		x := 200 + 78*i
-		c.value(x, 182, 42, tech, s[i].heat(), orDash(s[i].temp))
-	}
-	for i, f := range []fact{factCPUClock, factClock, factDown, factFanRPM, factDiskTemp} {
-		w := []int{90, 106, 102, 84, 62}[i]
-		y := 214 + 29*i
-		name, value, unit := v.tell(f)
-		c.entry(240-w, 240+w, y, 23, tech, []rgba{s[0].col, s[1].col, gray}[min(i, 2)], name, value, unit)
+	for i := range s {
+		c.temperature(&s[i], 240, 232+58*i, 62, 116, tech)
+		c.rect(190, 236+2*i, 100, 2, s[i].col)
 	}
 }
 
 func drawCoreReactor(c *canvas, v *view) {
 	s := c.sides(v)
-	list := [5]struct {
+	for i, m := range [4]struct {
 		name  string
 		level int
 		col   rgba
 	}{
-		{"CPU", v.cpuLoadLevel, s[0].col}, {"GPU", v.gpuLoadLevel, s[1].col}, {"RAM", v.part(factRAM), ramColor}, {"VRAM", v.part(factVRAM), vramColor},
-		{"PWR", v.ratio(factPower, factPowerLimit), amber},
-	}
-	for i, m := range list {
-		r := float64(224 - 25*i)
-		k := ringKey{240, 240, int(r), 18, 0, 270}
-		c.gauge(k, m.level, scale(m.col, 14, 100), false, func(at float64) rgba {
+		{"CPU", v.cpuLoadLevel, s[0].col}, {"GPU", v.gpuLoadLevel, s[1].col}, {"RAM", v.part(factRAM), ramColor}, {"PWR", v.ratio(factPower, factPowerLimit), amber},
+	} {
+		r := float64(213 - 33*i)
+		c.gauge(ringKey{240, 240, int(r), 25, 0, 270}, m.level, scale(m.col, 14, 100), false, func(at float64) rgba {
 			return scale(m.col, 55+int(45*at*1000/float64(max(m.level, 1))), 100)
 		})
 		// a spark runs along the lit part
 		at := frac(v.spin[i%2]*(0.5+0.125*float64(i)) + rnd(i, 3))
 		if m.level > 20 {
 			x, y := polar(240, 240, r, 270*at*float64(m.level)/1000)
-			c.glow(x, y, 22, m.col, 0.9)
-			c.disc(x, y, 5, white)
+			c.glow(x, y, 26, m.col, 0.9)
+			c.disc(x, y, 6, white)
 		}
-		c.textRight(234, 240-int(r)+9, 24, tech, m.col, m.name)
+		c.textRight(236, 240-int(r)+14, 38, tech, m.col, m.name)
 	}
 	heat := float64(v.gpuLoadLevel+v.cpuLoadLevel) / 2000
-	c.glow(240, 240, 112, mix(c.gpu, c.cpu, heat), 0.35+0.4*heat+0.08*wave(v.t*0.8))
-	for i := range 2 {
-		c.value(240, 232+58*i, 56, tech, s[i].heat(), orDash(s[i].temp))
+	c.glow(240, 240, 104, mix(c.gpu, c.cpu, heat), 0.35+0.4*heat+0.08*wave(v.t*0.8))
+	for i := range s {
+		c.temperature(&s[i], 244, 234+62*i, 68, 150, tech)
 	}
 	// the open quarter holds the numbers
-	c.entry(34, 172, 160, 24, tech, s[0].col, "CPU", ghz(v.facts[factCPUClock]), "GHz")
-	c.entry(24, 162, 192, 24, tech, s[1].col, "GPU", ghz(v.facts[factClock]), "GHz")
-	c.fact(v, 18, 152, 224, 24, tech, gray, factPower)
-}
-
-func (c *canvas) meterFace(x, y, w, h int, name, unit string, marks [3]string) {
-	c.round(x, y, w, h, 8, hex(0x23262D))
-	c.round(x+5, y+5, w-10, h-37, 4, hex(0xEFE9D8))
-	cx, cy := x+w/2, y+h-16
-	black := hex(0x1C1C1C)
-	r := float64(h) - 58
-	c.arc(float64(cx), float64(cy), r, 2, -50, 100, black)
-	c.arc(float64(cx), float64(cy), r+4, 6, 30, 20, red)
-	for i := range 21 {
-		a := -50 + 5*float64(i)
-		long := 6.0
-		if i%5 == 0 {
-			long = 12
-		}
-		x0, y0 := polar(cx, cy, r, a)
-		x1, y1 := polar(cx, cy, r+long, a)
-		c.stick(x0, y0, x1, y1, 2, 2, black)
-	}
-	c.textAt(x+12, cy-28, 22, tech, black, marks[0])
-	c.text(cx, y+28, 22, tech, black, marks[1])
-	c.textAt(x+w-10-c.measure(tech, 22, marks[2]), cy-28, 22, tech, black, marks[2])
-	c.text(cx, cy-40, 22, tech, black, unit)
-	c.textAt(x+10, y+h-9, 23, tech, hex(0xD8D2C0), name)
-}
-
-func (c *canvas) meterNeedle(x, y, w, h, level int, value string) {
-	cx, cy := x+w/2, y+h-16
-	r := float64(h) - 54
-	a := -50 + 0.1*float64(level)
-	x1, y1 := polar(cx, cy, r, a)
-	x0, y0 := polar(cx, cy, 22, a)
-	c.stick(x0, y0, x1, y1, 4, 2, hex(0xB01818))
-	c.textRight(x+w-10, y+h-8, 26, tech, white, value)
+	name, value, _ := v.tell([]fact{factCPUClock, factClock, factPower, factDiskTemp}[v.page%4])
+	c.liveText(92, 182, 38, tech, gray, name)
+	c.liveText(92, 228, 52, tech, white, value)
 }
 
 func drawPanelMeters(c *canvas, v *view) {
-	const w, h = 176, 138
-	names, units := [4]string{"CPU", "GPU", "CPU", "GPU"}, [4]string{"LOAD", "LOAD", "TEMP", "WATT"}
-	percent := [3]string{"0", "50", "100"}
-	watts := percent
-	if most := int(v.facts[factPowerLimit]); most > 0 {
-		watts = [3]string{"0", strconv.Itoa(most / 2), strconv.Itoa(most)}
-	}
-	place := func(i int) (int, int) { return 60 + 184*(i%2), 98 + 144*(i/2) }
+	const x, w, h, r = 92, 296, 190, 100.0
+	black := hex(0x1C1C1C)
 	c.still(func() {
 		c.disc(240, 240, 240, hex(0x4A5058))
 		c.disc(240, 240, 234, hex(0x565D66))
-		for i := range names {
-			x, y := place(i)
-			c.meterFace(x, y, w, h, names[i], units[i], [4][3]string{percent, percent, percent, watts}[i])
+		for i := range 2 {
+			y := 44 + 202*i
+			c.round(x, y, w, h, 12, hex(0x23262D))
+			c.round(x+7, y+7, w-14, 122, 6, hex(0xEFE9D8))
+			cx, cy := 240, y+122
+			c.arc(240, float64(cy), r, 3, -60, 120, black)
+			c.arc(240, float64(cy), r-6, 9, 36, 24, red)
+			for k := range 21 {
+				a := -60 + 6*float64(k)
+				long := 7.0
+				if k%5 == 0 {
+					long = 14
+				}
+				x0, y0 := polar(cx, cy, r, a)
+				x1, y1 := polar(cx, cy, r-long, a)
+				c.stick(x0, y0, x1, y1, 3, 3, black)
+			}
 		}
-		c.round(124, 34, 232, 58, 6, hex(0x14171B))
-		c.round(124, 388, 232, 58, 6, hex(0x14171B))
 	})
-	temp := 0
-	if v.cpuTemp != "" {
-		temp = 200 + v.cpuTempLevel*8/10
+	for i, s := range c.sides(v) {
+		y := 44 + 202*i
+		level, what, value := s.loadLevel, "LOAD", orDash(s.load)
+		switch v.page % 3 {
+		case 1:
+			level, what, value = 0, "TEMP", orDash(s.temp)
+			if s.temp != "" {
+				level = 200 + s.tempLevel*8/10
+			}
+		case 2:
+			level, what, value = int(max(v.smooth[factCPUClock], 0)/6), "GHz", ghz(v.facts[factCPUClock])
+			if i == 1 {
+				level, what, value = v.ratio(factPower, factPowerLimit), "WATT", number(v.facts[factPower], "")
+			}
+		}
+		c.liveText(240, y+98, 38, tech, black, what)
+		a := -60 + 120*c.ease(spot{i, 0, 0, 43}, float64(min(level, 1000))/1000)
+		x0, y0 := polar(240, y+122, 14, a)
+		x1, y1 := polar(240, y+122, r-3, a)
+		c.stick(x0, y0, x1, y1, 7, 3, hex(0xB01818))
+		c.textAt(x+18, y+178, 48, tech, s.col, s.name)
+		c.textRight(x+w-18, y+181, 64, tech, white, value)
 	}
-	levels := [4]int{v.cpuLoadLevel, v.gpuLoadLevel, temp, v.ratio(factPower, factPowerLimit)}
-	values := [4]string{orDash(v.cpuLoad), orDash(v.gpuLoad), orDash(v.cpuTemp), number(v.facts[factPower], "W")}
-	for i := range names {
-		x, y := place(i)
-		c.meterNeedle(x, y, w, h, levels[i], values[i])
-	}
-	led := hex(0xFF5A3C)
-	c.entry(140, 340, 57, 24, tech, led, "CPU", ghz(v.facts[factCPUClock]), "GHz")
-	c.entry(134, 346, 84, 24, tech, led, "GPU", orDash(v.gpuTemp)+"  "+ghz(v.facts[factClock]), "GHz")
-	c.fact(v, 134, 346, 414, 24, tech, led, factRAMUsed)
-	c.fact(v, 140, 340, 440, 24, tech, led, factVRAMUsed)
 }
 
 func drawNixie(c *canvas, v *view) {
 	c.wash(hex(0x0C0806), hex(0x1A100A))
 	glow := hex(0xFF7A2A)
 	tube := func(x, y int, d byte) {
-		c.round(x-24, y-68, 48, 88, 22, hex(0x3A3028))
-		c.round(x-22, y-66, 44, 84, 20, hex(0x140D0A))
-		for i := range 5 {
-			c.rect(x-18, y-52+14*i, 36, 1, hex(0x2A1E17))
+		c.round(x-25, y-82, 50, 106, 23, hex(0x3A3028))
+		c.round(x-23, y-80, 46, 102, 21, hex(0x140D0A))
+		for i := range 6 {
+			c.rect(x-19, y-66+15*i, 38, 1, hex(0x2A1E17))
 		}
 		flicker := 0.36 + 0.05*wave(v.t*0.9+rnd(x, y))
 		if d == ' ' || d == '-' {
 			flicker = 0.08
 		}
-		c.glow(float64(x), float64(y)-24, 40, glow, flicker)
-		c.live(spot{x, y, 66, 0}, x-c.measure(light, 66, string(d))/2, y, 66, light, hex(0xFFD8A0), string(d))
-		c.rect(x-14, y+18, 28, 7, hex(0x5A4A3A))
+		c.glow(float64(x), float64(y)-30, 46, glow, flicker)
+		c.live(spot{x, y, 84, 0}, x-c.measure(light, 84, string(d))/2, y, 84, light, hex(0xFFD8A0), string(d))
+		c.rect(x-15, y+22, 30, 7, hex(0x5A4A3A))
 	}
-	digits := func(s string, n int) string {
+	digits := func(s string) string {
 		s = strings.TrimRight(s, "°%")
-		return strings.Repeat(" ", max(n-len(s), 0)) + s
+		return strings.Repeat(" ", max(2-len(s), 0)) + s
 	}
 	for i, s := range c.sides(v) {
-		y := 122 + 116*i
-		temp := digits(orDash(s.temp), 2)
+		y := 170 + 130*i
+		temp := digits(orDash(s.temp))
 		for k, d := range []byte(temp) {
-			tube(184-52*(len(temp)-1-k), y+16, d)
+			tube(174-52*(len(temp)-1-k), y, d)
 		}
-		for k, d := range []byte(digits(orDash(s.load), 2)) {
-			tube(296+52*k, y+16, d)
+		for k, d := range []byte(digits(orDash(s.load))) {
+			tube(306+52*k, y, d)
 		}
-		c.text(240, y-26, 26, tech, glow, s.name)
-		c.textAt(211, y+8, 24, tech, gray, "°C")
-		c.textAt(250, y+8, 24, tech, gray, "%")
+		c.text(240, y-38, 38, tech, glow, s.name)
+		c.textAt(206, y-2, 28, tech, gray, "°C")
+		c.textAt(252, y-2, 28, tech, gray, "%")
 	}
-	for k, d := range []byte(digits(strings.Replace(ghz(v.facts[factCPUClock]), "--", "-.--", 1), 4))[:4] {
-		if x := []int{94, 124, 154, 206}[k]; d == '.' {
-			c.glow(float64(x), 366, 14, glow, 0.6)
-			c.disc(float64(x), 366, 4, hex(0xFFD8A0))
-		} else {
-			tube(x, 370, d)
-		}
-	}
-	for k, d := range []byte(digits(number(v.facts[factPower], ""), 3))[:3] {
-		tube(284+52*k, 370, d)
-	}
-	c.text(150, 424, 26, tech, glow, "GHz")
-	c.text(336, 424, 26, tech, glow, "WATT")
+	c.ticker(v, 392, 58, glow, factCPUClock, factPower, factClock)
 }
 
 func drawLEDWall(c *canvas, v *view) {
-	rows := []struct {
+	for i, r := range [5]struct {
 		name, value string
 		level       int
 	}{
-		{"CPU", orDash(v.cpuLoad), v.cpuLoadLevel}, {"GPU", orDash(v.gpuLoad), v.gpuLoadLevel}, {"CPU", orDash(v.cpuTemp), v.cpuTempLevel}, {"GPU", orDash(v.gpuTemp), v.gpuTempLevel},
-		{"PWR", number(v.facts[factPower], "W"), v.ratio(factPower, factPowerLimit)}, {"RAM", number(v.facts[factRAM], "%"), v.part(factRAM)}, {"VRAM", number(v.facts[factVRAM], "%"), v.part(factVRAM)},
-		{"DISK", number(v.facts[factBusy], "%"), v.part(factBusy)},
-	}
-	for i, r := range rows {
-		y := 52 + 48*i
-		half := min(chord(y), chord(y+34)) - 2
+		{"CPU", orDash(v.cpuLoad), v.cpuLoadLevel}, {"CPU", orDash(v.cpuTemp), v.cpuTempLevel},
+		{"GPU", orDash(v.gpuLoad), v.gpuLoadLevel}, {"GPU", orDash(v.gpuTemp), v.gpuTempLevel},
+		{"PWR", number(v.facts[factPower], "W"), v.ratio(factPower, factPowerLimit)},
+	} {
+		y := 58 + 76*i
+		half := min(chord(y), chord(y+50)) - 2
 		x := 240 - half
-		c.textAt(x, y+27, 26, tech, gray, r.name)
-		c.textRight(240+half, y+29, 32, tech, white, r.value)
-		w := 2*half - 68 - 80
-		c.leds(x+68, y+1, w, 32, w/10, r.level, traffic)
+		c.textAt(x, y+40, 42, tech, gray, r.name)
+		value := c.measure(tech, 60, r.value)
+		c.textRight(240+half, y+46, 60, tech, white, r.value)
+		if w := 2*half - 96 - max(value, 104) - 12; w > 20 {
+			c.leds(x+94, y+2, w, 48, max(w/11, 3), r.level, traffic)
+		}
 	}
+	c.status(v, 456, 38, gray, factDiskTemp)
 }
 
 func drawAnnunciator(c *canvas, v *view) {
 	alarms := v.alarms()
-	for i, a := range alarms {
-		const w, h = 94, 60
-		x, y := 49+96*(i%4), 116+62*(i/4)
-		col := a.color()
-		back, text := scale(col, 11, 100), scale(col, 60, 100)
-		if a.state > 0 {
+	for i, g := range [9]struct {
+		name string
+		from []int
+	}{
+		{"CPU", []int{0, 4}}, {"GPU", []int{1, 5}}, {"HEAT", []int{3}},
+		{"PWR", []int{6, 7}}, {"RAM", []int{8, 10}}, {"VRAM", []int{9}},
+		{"FAN", []int{11}}, {"DISK", []int{2, 12, 13, 14}}, {"DPC", []int{15}},
+	} {
+		const w, h = 134, 72
+		x, y := 36+137*(i%3), 116+76*(i/3)
+		worst := alarm{}
+		for _, k := range g.from {
+			worst.state = max(worst.state, alarms[k].state)
+		}
+		col := worst.color()
+		back, text := scale(col, 11, 100), scale(col, 75, 100)
+		if worst.state > 0 {
 			back, text = col, rgb(12, 12, 12)
-			c.glow(float64(x+w/2), float64(y+h/2), 74, col, 0.4)
+			c.glow(float64(x+w/2), float64(y+h/2), 84, col, 0.4)
 		}
-		c.round(x, y, w, h, 5, hex(0x343A44))
-		c.round(x+2, y+2, w-4, h-4, 4, back)
-		first, second, two := strings.Cut(a.name, " ")
-		if two {
-			c.text(x+w/2, y+26, 24, tech, text, first)
-			c.text(x+w/2, y+50, 24, tech, text, second)
-		} else {
-			c.text(x+w/2, y+39, 24, tech, text, first)
-		}
+		c.round(x, y, w, h, 6, hex(0x343A44))
+		c.round(x+2, y+2, w-4, h-4, 5, back)
+		c.text(x+w/2, y+53, 48, tech, text, g.name)
 	}
-	name, col := v.alert()
-	c.liveText(240, 58, 30, tech, col, name)
+	if text, col := v.alert(); text == "" {
+		c.text(240, 94, 48, tech, hex(0x3CE07A), "NORMAL")
+	} else {
+		c.liveText(240, 94, 48, tech, col, text)
+	}
 	for i, s := range c.sides(v) {
-		c.liveText(150+180*i, 100, 25, tech, s.col, s.name+" "+orDash(s.temp)+" "+orDash(s.load))
+		c.temperature(&s, 166+148*i, 408, 70, 130, tech)
+		c.rect(126+148*i, 418, 80, 4, s.col)
 	}
-	c.fact(v, 90, 230, 396, 24, tech, gray, factRAM)
-	c.fact(v, 250, 390, 396, 24, tech, gray, factVRAM)
-	c.fact(v, 170, 310, 430, 24, tech, gray, factPower)
 }

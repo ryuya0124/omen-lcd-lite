@@ -9,12 +9,8 @@ import (
 	"time"
 )
 
-// smallest is the smallest text that is easy to read on the LCD, which shows
-// 9 pixels per millimeter.
-const smallest = smallText
-
 // units may be a little smaller than the numbers beside them.
-var units = map[string]bool{"%": true, "W": true, "G": true, "GB": true, "TB": true, "GHz": true, "rpm": true, "/s": true, "°C": true, "KB/s": true, "MB/s": true, "GB/s": true}
+var units = map[string]bool{"%": true, "W": true, "G": true, "GB": true, "TB": true, "GHz": true, "rpm": true, "/s": true, "°C": true, "KB/s": true, "MB/s": true, "GB/s": true, "RPM": true, "bps": true}
 
 // moving lists the templates whose lines pass through the picture.
 var moving = map[string]bool{"matrix": true, "omen-list": true, "omen-list-dark": true}
@@ -26,7 +22,7 @@ type box struct {
 }
 
 // texts lists what a template writes, with the area of the letters.
-func texts(t testing.TB, tpl template, s *reading) (out []box) {
+func texts(t testing.TB, tpl template, s *reading, page int) (out []box) {
 	r := testRenderer(t, "--template", tpl.ID, "--fps", "0")
 	r.canvas.watch = func(x, y, size int, w weight, s string) {
 		if strings.TrimSpace(s) == "" {
@@ -42,15 +38,22 @@ func texts(t testing.TB, tpl template, s *reading) (out []box) {
 		}
 		out = append(out, b)
 	}
-	if _, err := r.frame(s, time.Unix(1_800_000_000, 0), true); err != nil {
+	if _, err := r.frame(s, time.Unix(int64(1_800_000_000+page*pageSeconds), 0), true); err != nil {
 		t.Fatal(err)
 	}
 	return out
 }
 
+func largest(list []box) (most int) {
+	for _, b := range list {
+		most = max(most, b.size)
+	}
+	return most
+}
+
 func problems(list []box) (out []string) {
 	for i, b := range list {
-		if b.size < smallest && !(b.size >= 18 && units[b.s]) {
+		if b.size < smallText && !(b.size >= unitText && units[b.s]) {
 			out = append(out, fmt.Sprintf("small %d %q", b.size, b.s))
 		}
 		far := 0.0
@@ -74,9 +77,19 @@ func TestReadableTexts(t *testing.T) {
 	for _, tpl := range templates {
 		seen := map[string]bool{}
 		normal, full := demoReading(), fullReading()
-		for _, s := range []*reading{&normal, &full} {
-			for _, p := range problems(texts(t, tpl, s)) {
-				if strings.HasPrefix(p, "outside") && moving[tpl.ID] {
+		for n := range 24 {
+			s, page := []*reading{&normal, &full}[n%2], n/2
+			if page > 0 && !tpl.is(pages) {
+				break
+			}
+			list := texts(t, tpl, s, page)
+			found := problems(list)
+			// The original layouts of HP and the plain clock faces have no main number.
+			if most := largest(list); most > 0 && most < mainText && s == &normal && !strings.HasPrefix(tpl.ID, "omen-") && !strings.HasPrefix(tpl.ID, "analog") && tpl.ID != "segments" {
+				found = append(found, fmt.Sprintf("no main number, only %d", most))
+			}
+			for _, p := range found {
+				if strings.HasPrefix(p, "outside") && moving[tpl.ID] || strings.HasPrefix(p, "small") && tpl.ID == "matrix" {
 					continue
 				}
 				if !seen[p] {

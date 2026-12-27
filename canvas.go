@@ -233,7 +233,7 @@ func (c *canvas) value(x, y, size int, w weight, col rgba, s string) {
 	n := c.measure(w, size, digits)
 	switch unit {
 	case "%":
-		small := max(size*11/20, 22)
+		small := max(size*11/20, unitText)
 		left := x - (n+c.measure(regular, small, unit)+size/20)/2
 		c.live(spot{x, y, size, 0}, left, y, size, w, col, digits)
 		c.live(spot{x, y, size, 1}, left+n+size/20, y, small, regular, c.unit, unit)
@@ -246,7 +246,7 @@ func (c *canvas) value(x, y, size int, w weight, col rgba, s string) {
 // width is the space that value needs.
 func (c *canvas) width(size int, w weight, s string) int {
 	if n := len(s) - 1; n > 0 && s[n] == '%' {
-		return c.measure(w, size, s[:n]) + size/20 + c.measure(regular, max(size*11/20, 22), "%")
+		return c.measure(w, size, s[:n]) + size/20 + c.measure(regular, max(size*11/20, unitText), "%")
 	}
 	n := strings.TrimSuffix(s, "°")
 	if n == s {
@@ -264,8 +264,14 @@ func (c *canvas) fit(size, room int, w weight, s string) int {
 	return size
 }
 
-// smallText is the smallest size that is easy to read on the LCD.
-const smallText = 22
+// Sizes for reading from one meter. The LCD is 53.3 mm wide, 9 pixels per
+// millimeter, and capitals are 0.7 of the size. 60 is 16 minutes of arc, which
+// is comfortable; 38 is 10, twice what an eye with normal sight can resolve.
+const (
+	mainText  = 60
+	smallText = 38
+	unitText  = 26 // beside a number
+)
 
 func blend(d []uint8, col rgba, a uint32) {
 	d = d[:3:3]

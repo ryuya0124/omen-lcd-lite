@@ -259,7 +259,7 @@ func drawClassicDrives(c *canvas, v *view) {
 		if v.facts[f] < 0 {
 			continue
 		}
-		c.textAt(128, y+11, 28, square, white, string(rune('C'+i)))
+		c.textAt(122, y+14, 38, square, white, string(rune('C'+i)))
 		c.rect(168, y-9, 170, 19, col)
 		c.rect(170, y-7, 166, 15, black)
 		c.rect(170, y-7, 166*v.part(f)/1000, 15, col)
@@ -269,7 +269,7 @@ func drawClassicDrives(c *canvas, v *view) {
 		c.text(240, 160, 40, square, white, "--")
 	}
 	speed, unit := v.fanSpeed()
-	c.parts(240, 300, 6, part{40, square, white, speed}, part{30, square, white, unit})
+	c.parts(240, 300, 6, part{60, square, white, speed}, part{34, square, white, unit})
 	c.fan(240, 382, 56, v.spin[1], col, black)
 }
 
@@ -315,7 +315,7 @@ func drawScaleFan(c *canvas, v *view) {
 	c.half(&s, 116, square, mix(from, white, 0.35), mix(from, white, 0.35), white)
 	c.rect(60, 239, 360, 2, hex(0x48484C))
 	speed, unit := v.fanSpeed()
-	c.parts(240, 298, 6, part{40, square, white, speed}, part{30, square, white, unit})
+	c.parts(240, 298, 6, part{60, square, white, speed}, part{34, square, white, unit})
 	c.fan(240, 372, 46, v.spin[1], to, black)
 }
 
@@ -401,7 +401,7 @@ func circular(style int, fan bool) func(*canvas, *view) {
 		c.still(func() {
 			c.wash(back, back)
 			for i, m := range rows {
-				c.textAt(224-c.measure(w, 28, m.name), 39+37*i, 28, w, ink, m.name)
+				c.textAt(234-c.measure(w, 38, m.name), 42+37*i+3*(1-min(i, 1)), 38, w, ink, m.name)
 				if style == 1 {
 					c.dashes(211-37*float64(i), 0, 100, off)
 				}
@@ -420,8 +420,8 @@ func circular(style int, fan bool) func(*canvas, *view) {
 		}
 		if fan {
 			speed, unit := v.fanSpeed()
-			c.fan(240, 222, 54, v.spin[1], center, back)
-			c.parts(240, 320, 4, part{34, square, ink, speed}, part{24, square, ink, unit})
+			c.fan(240, 214, 50, v.spin[1], center, back)
+			c.parts(240, 316, 4, part{48, square, ink, speed}, part{26, square, ink, unit})
 		}
 	}
 }
@@ -529,9 +529,9 @@ func bubbles(glossy bool) func(*canvas, *view) {
 			top, low   uint32
 			size       int
 		}{
-			{105, 216, 100, strings.TrimSpace("GPU " + celsius(s[1].temp)), orDash(s[1].load), 0x7060FF, 0x3C90E8, 58},
+			{105, 216, 100, strings.TrimSpace("GPU " + celsius(s[1].temp)), orDash(s[1].load), 0x7060FF, 0x3C90E8, 62},
 			{342, 198, 124, strings.TrimSpace("CPU " + celsius(s[0].temp)), orDash(s[0].load), 0x9020D0, 0xFF38F0, 72},
-			{222, 380, 88, "RAM", number(v.facts[factRAM], "%"), 0xE04018, 0xFF5088, 54},
+			{222, 380, 88, "RAM", number(v.facts[factRAM], "%"), 0xE04018, 0xFF5088, 62},
 		} {
 			x, y := b.x, b.y+4*wave(v.t/4+0.37*float64(i))
 			top, low := hex(b.top), hex(b.low)
@@ -555,7 +555,7 @@ func bubbles(glossy bool) func(*canvas, *view) {
 				c.arc(x, y, b.r-1.5, 3, 0, 360, mix(top, low, 0.5))
 			}
 			// The place moves, so the spots have names of their own.
-			for k, p := range []part{{b.size * 9 / 20, bold, ink, b.name}, {b.size, bold, ink, b.load}} {
+			for k, p := range []part{{max(b.size*9/20, smallText), bold, ink, b.name}, {b.size, bold, ink, b.load}} {
 				c.live(spot{i, k, 0, -1}, int(x)-c.measure(p.w, p.size, p.s)/2, int(math.Round(y))+[]int{-b.size / 4, b.size * 3 / 4}[k], p.size, p.w, p.col, p.s)
 			}
 		}
@@ -617,32 +617,32 @@ func list(dark bool) func(*canvas, *view) {
 			y := int(math.Round(240 + pitch*(float64(n)-at-2)))
 			row := n % 5
 			text := func(part, x, y, size int, s string) { c.live(spot{row, part, 1, -2}, x, y, size, square, ink, s) }
-			right := func(s string) { text(2, 430-c.measure(square, 50, s), y+20, 50, s) }
+			right := func(s string) { text(2, 446-c.measure(square, 58, s), y+22, 58, s) }
 			bar := func(level int) {
-				c.rect(148, y+8, 130, 20, ink)
-				c.rect(150, y+10, 126, 16, back)
-				c.rect(150, y+10, 126*level/1000, 16, ink)
+				c.rect(142, y+8, 130, 20, ink)
+				c.rect(144, y+10, 126, 16, back)
+				c.rect(144, y+10, 126*level/1000, 16, ink)
 			}
 			switch row {
 			case 0, 1:
 				c.chip(82, float64(y), 32, ink, back)
-				text(0, 148, y-8, 29, s[row].name)
-				text(1, 148, y+27, 33, orDash(celsius(s[row].temp)))
+				text(0, 142, y-9, 38, s[row].name)
+				text(1, 142, y+32, 46, orDash(celsius(s[row].temp)))
 				right(orDash(s[row].load))
 			case 2:
 				c.card(82, float64(y), 27, ink, back)
-				text(0, 148, y-6, 29, "RAM")
+				text(0, 142, y-9, 38, "RAM")
 				bar(v.part(factRAM))
 				right(number(v.facts[factRAM], "%"))
 			case 3:
 				c.disc(82, float64(y), 29, ink)
 				c.disc(82, float64(y), 26, back)
 				c.fan(82, float64(y), 22, v.spin[1], ink, back)
-				text(0, 148, y-8, 29, "GPU FAN")
-				text(1, 148, y+27, 35, speed+unit)
+				text(0, 142, y-9, 38, "GPU FAN")
+				text(1, 142, y+32, 46, speed+unit)
 			case 4:
 				c.drive(82, float64(y), 28, ink, back)
-				text(0, 148, y-6, 29, "STORAGE")
+				text(0, 142, y-9, 38, "DISK")
 				bar(v.part(factDisk))
 				right(number(v.facts[factDisk], "%"))
 			}
@@ -678,7 +678,7 @@ func drawOmenTemp(c *canvas, v *view) {
 		if text == "" { // the load is better than nothing
 			text, unit = s.load, ""
 		}
-		c.textAt(148, y-84, 32, square, white, s.name)
+		c.textAt(148, y-78, 38, square, white, s.name)
 		c.live(spot{148, y, 92, 0}, 148, y, 92, square, white, orDash(strings.TrimSuffix(text, "°")))
 		if unit != "" {
 			x := max(304, 156+c.measure(square, 92, strings.TrimSuffix(text, "°")))
@@ -718,12 +718,11 @@ func board(which int, date bool) func(*canvas, *view) {
 			})
 			c.disc(376, 250, 88, black)
 			if !date {
-				w := c.measure(square, 36, s.name)
+				w := c.measure(square, 42, s.name)
 				c.chip(float64(240-w/2-12), 72, 17, main, mix(hex(0x303030), main, 0.22))
-				c.textAt(240-w/2+14, 85, 36, square, main, s.name)
+				c.textAt(240-w/2+14, 87, 42, square, main, s.name)
 			}
-			c.drive(354, 298, 8, main, black)
-			c.textAt(368, 308, 26, square, main, "C:")
+			c.textAt(358, 312, 38, square, main, "C:")
 		})
 		if v.variant < 3 {
 			c.gauge(ringKey{240, 240, 231, 9, 0, 360}, s.loadLevel, track, true, around)
@@ -739,18 +738,18 @@ func board(which int, date bool) func(*canvas, *view) {
 		n := c.measure(square, 92, strings.TrimSuffix(s.load, "%"))
 		c.live(spot{84, 200, 92, 0}, 84, 200, 92, square, ink, orDash(strings.TrimSuffix(s.load, "%")))
 		if s.load != "" {
-			c.textAt(84+n+8, 200, 30, square, ink, "%")
+			c.textAt(84+n+8, 200, 44, square, ink, "%")
 		}
 		switch {
 		case date:
-			c.liveText(240, 84, 34, square, mix(main, white, 0.2), v.day.Format("2006/01/02"))
+			c.liveText(240, 88, 40, square, mix(main, white, 0.2), v.day.Format("2006/01/02"))
 			c.textAt(96, 294, 62, square, ink, s.name)
 			c.chip(150, 342, 20, ink, mix(black, main, 0.52))
 		default:
 			n = c.measure(square, 66, strings.TrimSuffix(s.temp, "°"))
 			c.live(spot{88, 294, 66, 0}, 88, 294, 66, square, ink, orDash(strings.TrimSuffix(s.temp, "°")))
 			if s.temp != "" {
-				c.textAt(88+n+6, 294, 28, square, ink, "°C")
+				c.textAt(88+n+6, 294, 40, square, ink, "°C")
 			}
 			value, unit := v.fanSpeed()
 			if which == 0 {
@@ -758,15 +757,15 @@ func board(which int, date bool) func(*canvas, *view) {
 			}
 			n = c.measure(square, 48, value)
 			c.live(spot{96, 361, 48, 0}, 96, 361, 48, square, ink, value)
-			c.textAt(96+n+6, 361, 28, square, ink, unit)
+			c.textAt(96+n+6, 361, 38, square, ink, unit)
 		}
 		c.gauge(ringKey{376, 250, 71, 12, 225, 270}, v.part(factDisk), track, true, gradient(cols[0], cols[1], cols[3]))
-		c.liveText(376, 262, 36, square, white, number(v.facts[factDisk], ""))
+		c.liveText(376, 266, 50, square, white, number(v.facts[factDisk], ""))
 		clock := fmt.Sprintf("%s:%02d", v.clock, int(v.seconds)%60)
-		left := 240 - c.measure(square, 32, clock)/2
+		left := 240 - c.measure(square, 42, clock)/2
 		for i, r := range clock {
-			c.live(spot{i, 424, 32, -3}, left, 424, 32, square, mix(cols[0], cols[3], float64(i)/7), string(r))
-			left += c.measure(square, 32, string(r))
+			c.live(spot{i, 424, 42, -3}, left, 424, 42, square, mix(cols[0], cols[3], float64(i)/7), string(r))
+			left += c.measure(square, 42, string(r))
 		}
 	}
 }
@@ -804,9 +803,9 @@ func single(style int) func(*canvas, *view) {
 				c.arc(240, 240, 238, 2, 0, 360, hex(0x707078))
 			})
 		}
-		list := []part{{36, w, white, m.name}}
+		list := []part{{46, w, white, m.name}}
 		if m.detail != "" {
-			list = append(list, part{36, w, green, m.detail})
+			list = append(list, part{46, w, green, m.detail})
 		}
 		c.parts(240, 176, 16, list...)
 		c.liveText(240, 314, 108, square, white, m.value)

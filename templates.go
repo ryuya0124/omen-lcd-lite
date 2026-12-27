@@ -18,12 +18,16 @@ const (
 	usesCores
 	usesTop  // the busiest programs
 	animated // moves all the time when the rate allows it
+	pages    // shows other values every few seconds
 	photo    // draws on the picture of the user
 
 	usesBoth = usesTemp | usesLoad
 )
 
 const historySize = 96
+
+// pageSeconds is how long a value stays where several take turns.
+const pageSeconds = 4
 
 // view is everything a template can draw. Equal views give equal pictures.
 type view struct {
@@ -42,6 +46,7 @@ type view struct {
 	history       *history
 
 	variant int // of the colors, from 0
+	page    int // counts up every few seconds
 
 	t    float64    // seconds, for animation
 	spin [2]float64 // turns that go faster with the load of the CPU and the GPU
@@ -126,28 +131,28 @@ var ownTemplates = []template{
 	{"rainbow", cool, "レインボー", "色が回るリング", usesBoth | animated, 0, drawRainbow},
 	{"ticks", cool, "目盛りメーター", "左右の目盛りが使用率、中央が温度", usesBoth, 0, drawTicks},
 
-	{"cat", cute, "ねこ", "まばたきするねこ。熱いと汗をかく", usesBoth | animated, 0, face(cat)},
-	{"dog", cute, "いぬ", "たれ耳のいぬ。忙しいと舌を出す", usesBoth | animated, 0, face(dog)},
-	{"rabbit", cute, "うさぎ", "耳がゆれるうさぎ", usesBoth | animated, 0, face(rabbit)},
-	{"bear", cute, "くま", "のんびりしたくま", usesBoth | animated, 0, face(bear)},
-	{"panda", cute, "パンダ", "白黒のパンダ", usesBoth | animated, 0, face(panda)},
-	{"fox", cute, "きつね", "ほっぺの白いきつね", usesBoth | animated, 0, face(fox)},
-	{"penguin", cute, "ペンギン", "涼しげなペンギン", usesBoth | animated, 0, face(penguin)},
-	{"chick", cute, "ひよこ", "黄色いひよこ", usesBoth | animated, 0, face(chick)},
-	{"frog", cute, "かえる", "雨の日のかえる", usesBoth | animated, 0, face(frog)},
-	{"ghost", cute, "おばけ", "ふわふわ浮かぶおばけ", usesBoth | animated, 0, drawGhost},
-	{"mochi", cute, "もち", "忙しいほどよくはねるもち", usesBoth | animated, 0, drawMochi},
-	{"hearts", cute, "ハート", "使用率の分だけ満ちて、鼓動するハート", usesBoth | animated, 0, drawHearts},
-	{"moon", cute, "おやすみムーン", "星がまたたく夜空と月", usesBoth | animated, 0, drawMoon},
-	{"aquarium", cute, "すいそう", "使用率で水位が変わり、魚が泳ぐ", usesBoth | animated, 0, drawAquarium},
+	{"cat", cute, "ねこ", "まばたきするねこ。熱いと汗をかく", usesBoth | pages | animated, 0, face(cat)},
+	{"dog", cute, "いぬ", "たれ耳のいぬ。忙しいと舌を出す", usesBoth | pages | animated, 0, face(dog)},
+	{"rabbit", cute, "うさぎ", "耳がゆれるうさぎ", usesBoth | pages | animated, 0, face(rabbit)},
+	{"bear", cute, "くま", "のんびりしたくま", usesBoth | pages | animated, 0, face(bear)},
+	{"panda", cute, "パンダ", "白黒のパンダ", usesBoth | pages | animated, 0, face(panda)},
+	{"fox", cute, "きつね", "ほっぺの白いきつね", usesBoth | pages | animated, 0, face(fox)},
+	{"penguin", cute, "ペンギン", "涼しげなペンギン", usesBoth | pages | animated, 0, face(penguin)},
+	{"chick", cute, "ひよこ", "黄色いひよこ", usesBoth | pages | animated, 0, face(chick)},
+	{"frog", cute, "かえる", "雨の日のかえる", usesBoth | pages | animated, 0, face(frog)},
+	{"ghost", cute, "おばけ", "ふわふわ浮かぶおばけ", usesBoth | pages | animated, 0, drawGhost},
+	{"mochi", cute, "もち", "忙しいほどよくはねるもち", usesBoth | pages | animated, 0, drawMochi},
+	{"hearts", cute, "ハート", "使用率の分だけ満ちて、鼓動するハート", usesBoth | pages | animated, 0, drawHearts},
+	{"moon", cute, "おやすみムーン", "星がまたたく夜空と月", usesBoth | pages | animated, 0, drawMoon},
+	{"aquarium", cute, "すいそう", "使用率で水位が変わり、魚が泳ぐ", usesBoth | pages | animated, 0, drawAquarium},
 	{"sakura", cute, "さくら", "花びらが舞う", usesBoth | animated, 0, drawSakura},
-	{"flower", cute, "おはな", "使用率の分だけ花びらが色づく", usesBoth | animated, 0, drawFlower},
-	{"cafe", cute, "カフェ", "温度が高いほど湯気が出るカップ", usesBoth | animated, 0, drawCafe},
-	{"snowman", cute, "ゆきだるま", "雪の中のゆきだるま", usesBoth | animated, 0, drawSnowman},
-	{"pastel", cute, "にじ", "パステルカラーの虹がメーター", usesBoth, 0, drawPastel},
+	{"flower", cute, "おはな", "使用率の分だけ花びらが色づく", usesBoth | pages | animated, 0, drawFlower},
+	{"cafe", cute, "カフェ", "温度が高いほど湯気が出るカップ", usesBoth | pages | animated, 0, drawCafe},
+	{"snowman", cute, "ゆきだるま", "雪の中のゆきだるま", usesBoth | pages | animated, 0, drawSnowman},
+	{"pastel", cute, "にじ", "パステルカラーの虹がメーター", usesBoth | pages, 0, drawPastel},
 
-	{"overview", info, "4項目", "CPU・GPU・メモリ・VRAMの使用率", usesBoth, ramFacts | vramFacts, drawOverview},
-	{"quad-rings", info, "4連リング", "CPU・GPU・メモリ・VRAMのリング", usesLoad, ramFacts | vramFacts, drawQuadRings},
+	{"overview", info, "4項目", "CPU・GPU・メモリ・VRAMの使用率", usesBoth | pages, ramFacts | vramFacts, drawOverview},
+	{"quad-rings", info, "4連リング", "CPU・GPU・メモリ・VRAMのリング", usesLoad | pages, ramFacts | vramFacts, drawQuadRings},
 	{"tiles", info, "タイル", "6つの値を並べて表示", usesBoth, ramFacts | vramFacts | netFacts | factMask(factPower), drawTiles},
 	{"quarters", info, "4分割", "温度と使用率を4つに分けて表示", usesBoth, 0, drawQuarters},
 	{"gpu-detail", info, "GPUの詳細", "使用率・温度・電力・クロック・ファン・VRAM", usesBoth, vramFacts | factMask(factPower, factPowerLimit, factClock, factFan), drawGPUDetail},
@@ -228,6 +233,9 @@ func (t *template) view(r *renderer, now *reading, at time.Time) (v view) {
 		if t.is(animated) && r.animate {
 			v.seconds += float64(at.Nanosecond()/1e6) / 1000
 		}
+	}
+	if t.is(pages) {
+		v.page = int(at.Unix() / pageSeconds % 27720) // divides by all small numbers
 	}
 	v.facts, v.smooth = noFacts(), noFacts()
 	for i := range factCount {
@@ -312,7 +320,7 @@ func drawRings(c *canvas, v *view) {
 	for i, s := range c.sides(v) {
 		c.ring(ringKey{240, 240, 221 - 33*i, 24, 0, 360}, s.loadLevel, s.col)
 		big, _, col := s.headline()
-		c.text(240, 150+216*i, 34, bold, s.col, s.name)
+		c.text(240, 148+222*i, 42, bold, s.col, s.name)
 		c.value(240, 226+94*i, 84, bold, col, big)
 	}
 }
@@ -323,9 +331,9 @@ func drawTicks(c *canvas, v *view) {
 		c.ticks(ringKey{240, 240, 228, 30, 180 - 14*sign, -152 * sign}, 28, s.loadLevel, s.col)
 		x := 240 + 82*sign
 		big, small, col := s.headline()
-		c.text(x, 170, 34, bold, s.col, s.name)
+		c.text(x, 170, 42, bold, s.col, s.name)
 		c.value(x, 260, c.fit(94, 158, bold, big), bold, col, big)
-		c.value(x, 314, 48, regular, white, small)
+		c.value(x, 316, 54, regular, white, small)
 	}
 }
 
@@ -334,9 +342,9 @@ func drawGauges(c *canvas, v *view) {
 		x := 126 + 228*i
 		big, small, col := s.headline()
 		c.ring(ringKey{x, 240, 94, 20, 225, 270}, s.loadLevel, s.col)
-		c.value(x, 254, c.fit(74, 150, bold, big), bold, col, big)
-		c.value(x, 296, 38, regular, white, small)
-		c.text(x, 342, 36, bold, s.col, s.name)
+		c.value(x, 250, c.fit(74, 150, bold, big), bold, col, big)
+		c.value(x, 302, 48, regular, white, small)
+		c.text(x, 352, 44, bold, s.col, s.name)
 	}
 }
 
@@ -348,7 +356,7 @@ func drawFocus(c *canvas, s side) {
 	c.ring(ringKey{240, 240, 212, 30, 225, 270}, s.loadLevel, s.col)
 	c.value(240, 280, 176, bold, col, big)
 	c.value(240, 350, 54, regular, white, small)
-	c.text(240, 420, 34, bold, s.col, s.name)
+	c.text(240, 424, 46, bold, s.col, s.name)
 }
 
 func drawTemperature(c *canvas, v *view) {
@@ -356,14 +364,14 @@ func drawTemperature(c *canvas, v *view) {
 	for i, s := range c.sides(v) {
 		sign := 2*i - 1
 		c.ring(ringKey{240, 240, 224, 18, 180 - 38*sign, -104 * sign}, s.tempLevel, s.col)
-		c.text(240, 90+330*i, 34, bold, s.col, s.name)
+		c.text(240, 88+336*i, 42, bold, s.col, s.name)
 		c.value(240, 210+154*i, 134, bold, s.heat(), orDash(s.temp))
 	}
 }
 
 func drawUsage(c *canvas, v *view) {
 	for i, s := range c.sides(v) {
-		c.text(240, 88+332*i, 34, bold, s.col, s.name)
+		c.text(240, 86+338*i, 42, bold, s.col, s.name)
 		c.value(240, 186+188*i, 112, bold, white, orDash(s.load))
 		c.bar(90, 208+44*i, 300, 20, s.loadLevel, s.col)
 	}
@@ -372,13 +380,11 @@ func drawUsage(c *canvas, v *view) {
 func drawBars(c *canvas, v *view) {
 	for i, s := range c.sides(v) {
 		x := 144 + 192*i
-		c.value(x-42, 124, c.fit(40, 82, bold, orDash(s.temp)), bold, s.heat(), orDash(s.temp))
-		c.value(x+42, 124, c.fit(40, 82, bold, orDash(s.load)), bold, white, orDash(s.load))
-		c.column(x-62, 140, 44, 206, s.tempLevel, scale(s.col, 6, 10))
-		c.column(x+18, 140, 44, 206, s.loadLevel, s.col)
-		c.text(x-40, 372, 24, regular, gray, "TEMP")
-		c.text(x+40, 372, 24, regular, gray, "LOAD")
-		c.text(x, 412, 34, bold, s.col, s.name)
+		c.temperature(&s, x, 124, 74, 160, bold)
+		c.column(x-62, 140, 54, 172, s.tempLevel, scale(s.col, 6, 10))
+		c.column(x+8, 140, 54, 172, s.loadLevel, s.col)
+		c.usage(&s, x, 364, 58, 160, bold)
+		c.text(x+16-32*i, 412, 42, bold, s.col, s.name)
 	}
 }
 
@@ -391,8 +397,7 @@ func drawGraph(c *canvas, v *view) {
 		if v.history != nil {
 			c.plot(x, y, w, h, func(k int) uint8 { return v.history[k].load[i] }, historySize, s.col)
 		}
-		c.text(172+136*i, 84+334*i, 34, bold, s.col, s.name)
-		c.value(172+136*i+[2]int{88, -88}[i], 84+334*i, 40, bold, white, orDash(s.load))
+		c.parts(240, 92+334*i, 12, part{42, bold, s.col, s.name}, part{60, bold, white, orDash(s.load)})
 	}
 }
 
@@ -413,27 +418,27 @@ func drawClock(c *canvas, v *view) {
 }
 
 func drawClockStats(c *canvas, v *view) {
-	c.liveText(240, 190, 130, light, white, v.clock)
-	c.liveText(240, 236, 36, regular, gray, v.date)
-	c.rect(120, 262, 240, 2, dim)
+	c.liveText(240, 166, 124, light, white, v.clock)
+	c.liveText(240, 212, 40, regular, gray, v.date)
+	c.rect(120, 228, 240, 2, dim)
 	for i, s := range c.sides(v) {
 		x := 152 + 176*i
 		big, small, col := s.headline()
-		c.text(x, 300, 32, bold, s.col, s.name)
-		c.value(x, 362, 72, bold, col, big)
-		c.value(x, 406, 44, regular, white, small)
+		c.text(x, 272, 42, bold, s.col, s.name)
+		c.value(x, 338, 76, bold, col, big)
+		c.value(x, 394, 52, regular, white, small)
 	}
 }
 
 func drawClockRings(c *canvas, v *view) {
 	c.liveText(240, 262, 118, light, white, v.clock)
-	c.liveText(240, 164, 34, regular, gray, v.date)
+	c.liveText(240, 160, 42, regular, gray, v.date)
 	for i, s := range c.sides(v) {
 		c.ring(ringKey{240, 240, 226 - 22*i, 14, 0, 360}, s.loadLevel, s.col)
 		big, _, col := s.headline()
-		x := 186 + 108*i
-		c.value(x, 332, 56, bold, col, big)
-		c.text(x, 364, 30, bold, s.col, s.name)
+		x := 178 + 124*i
+		c.value(x, 330, 66, bold, col, big)
+		c.text(x, 370, 40, bold, s.col, s.name)
 	}
 }
 
@@ -441,12 +446,12 @@ func drawImage(c *canvas, v *view) {
 	for i, s := range c.sides(v) {
 		x := 158 + 164*i
 		big, small, col := s.headline()
-		c.text(x, 316, 32, bold, s.col, s.name)
-		c.value(x-34, 378, c.fit(64, 104, bold, big), bold, col, big)
+		c.text(x, 300, 42, bold, s.col, s.name)
+		c.value(x, 362, c.fit(74, 150, bold, big), bold, col, big)
 		if small != "" {
-			c.value(x+50, 378, c.fit(38, 74, regular, small), regular, white, small)
+			c.value(x, 412, 48, regular, white, small)
 		}
-		c.bar(x-66, 396, 132, 10, s.loadLevel, s.col)
+		c.bar(x-50, 422, 100, 10, s.loadLevel, s.col)
 	}
 }
 
