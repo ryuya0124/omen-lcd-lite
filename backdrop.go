@@ -35,6 +35,26 @@ func newBackdrop(s *scheme) []byte {
 	return pix
 }
 
+// ownBackdrop has one hue, for templates whose colors do not come from the
+// scheme. It is darker in the middle, so the picture still reads as black.
+func ownBackdrop(col rgba) []byte {
+	pix := make([]byte, 4*lcdSize*lcdSize)
+	low := float64(min(col.R, col.G, col.B)) * 0.85
+	k := 1 / max(float64(max(col.R, col.G, col.B))-low, 1)
+	for y := range lcdSize {
+		for x := range lcdSize {
+			d := min(math.Hypot(float64(x)-239.5, float64(y)-239.5)/240, 1)
+			most := 20 + 20*d*d
+			o := 4 * (y*lcdSize + x)
+			pix[o] = uint8((float64(col.R) - low) * k * most)
+			pix[o+1] = uint8((float64(col.G) - low) * k * most)
+			pix[o+2] = uint8((float64(col.B) - low) * k * most)
+			pix[o+3] = 255
+		}
+	}
+	return pix
+}
+
 // lift adds the backdrop to the dark parts of a tile.
 func lift(out, pix, under []byte) {
 	for y := range tileSize {

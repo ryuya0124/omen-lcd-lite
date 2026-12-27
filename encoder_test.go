@@ -132,3 +132,13 @@ func TestBackdrop(t *testing.T) {
 		t.Errorf("black became %v, want a deep blue", b)
 	}
 }
+
+func TestOwnBackdrop(t *testing.T) {
+	pix := ownBackdrop(scalePalettes[3][0]) // red
+	for _, x := range []int{2, 240} {
+		p := pix[4*(lcdSize*240+x):]
+		if p[0] < 15 || p[0] > 40 || p[1] > 10 || p[2] > 10 {
+			t.Errorf("at %d the backdrop is %v, want a dark red", x, p[:3])
+		}
+	}
+}

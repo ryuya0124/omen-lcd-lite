@@ -59,7 +59,12 @@ func newRenderer(o options) (*renderer, error) {
 	}
 	// A picture of the user keeps its own colors.
 	if o.backdrop == backdropColor && !(r.template.is(photo) && o.background != "" && r.warning == "") {
-		e.under, e.lifted = newBackdrop(findScheme(o.colors)), make([]byte, 4*lcdSize*lcdSize)
+		e.lifted = make([]byte, 4*lcdSize*lcdSize)
+		if o.template == "omen-scale" || o.template == "omen-scale-fan" {
+			e.under = ownBackdrop(scalePalettes[r.variant][0])
+		} else {
+			e.under = newBackdrop(findScheme(o.colors))
+		}
 	}
 	return r, nil
 }

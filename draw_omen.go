@@ -273,50 +273,65 @@ func drawClassicDrives(c *canvas, v *view) {
 	c.fan(240, 382, 56, v.spin[1], col, black)
 }
 
-func scaleColors(v *view) (from, to rgba) {
-	p := pick(v, [2]uint32{0x0A9CFF, 0xFFC400}, [2]uint32{0x0A78FF, 0xB050FF}, [2]uint32{0xD8FF08, 0xFFE818}, [2]uint32{0xFF7070, 0xFF3030})
-	return hex(p[0]), hex(p[1])
+// scalePalettes are the first and the last lit mark and the labels.
+var scalePalettes = [][3]rgba{
+	{hex(0x0A9CFF), hex(0xFFC400), hex(0x47B5FF)},
+	{hex(0x0A78FF), hex(0xB050FF), hex(0x479AFF)},
+	{hex(0xD8FF08), hex(0xFFE818), hex(0xE2FF46)},
+	{hex(0xFF6868), hex(0xFF3030), hex(0xFF3535)},
 }
 
-func (c *canvas) scaleHalves(v *view) (from, to rgba) {
-	from, to = scaleColors(v)
+var scaleWhite = hex(0xEDEDED)
+
+// scaleHalves draws 46 marks around the edge. The two at the sides belong to
+// no half and stay gray.
+func (c *canvas) scaleHalves(v *view) (label, to rgba) {
+	p := pick(v, scalePalettes...)
+	const n, step = 22, 360.0 / 46
+	mark := func(a float64, col rgba) {
+		x0, y0 := polar(240, 240, 217, a)
+		x1, y1 := polar(240, 240, 233, a)
+		c.stick(x0, y0, x1, y1, 8, 8, col)
+	}
+	off := hex(0x5A5B5B)
 	c.still(func() {
 		c.disk(240, 240, 240, func(dx, dy float64) rgba {
-			d := math.Hypot(dx, dy) / 240
-			return mix(black, from, 0.16*max(d-0.55, 0)/0.45)
+			d := math.Hypot(dx, dy)
+			if d < 229 {
+				return black
+			}
+			return mix(black, p[0], 0.17+0.10*(d-229)/11)
 		})
+		c.rect(60, 239, 360, 3, hex(0x999999))
+		mark(90, off)
+		mark(270, off)
 	})
 	for i, s := range c.sides(v) {
-		const n = 25
-		for k := range n {
-			col := hex(0x3A3C40)
-			if k*1000 < s.loadLevel*n {
-				col = mix(from, to, float64(k)/(n-1))
+		for k := 1; k <= n; k++ {
+			col := off
+			if k*1000 <= s.loadLevel*n {
+				col = mix(p[0], p[1], float64(k-1)/(n-1))
 			}
-			a := float64(270 + (1-2*i)*(4+7*k))
-			x0, y0 := polar(240, 240, 200, a)
-			x1, y1 := polar(240, 240, 217, a)
-			c.stick(x0, y0, x1, y1, 7, 7, col)
+			mark(270+float64(1-2*i)*step*float64(k), col)
 		}
 	}
-	return from, to
+	return p[2], p[1]
 }
 
 func drawScale(c *canvas, v *view) {
-	from, _ := c.scaleHalves(v)
+	label, _ := c.scaleHalves(v)
 	for i, s := range c.sides(v) {
-		c.half(&s, 120+174*i, square, mix(from, white, 0.25), mix(from, white, 0.25), white)
+		c.half(&s, 113+193*i, square, label, label, scaleWhite)
 	}
 }
 
 func drawScaleFan(c *canvas, v *view) {
-	from, to := c.scaleHalves(v)
+	label, to := c.scaleHalves(v)
 	s := c.sides(v)[0]
-	c.half(&s, 116, square, mix(from, white, 0.35), mix(from, white, 0.35), white)
-	c.rect(60, 239, 360, 2, hex(0x48484C))
+	c.half(&s, 113, square, label, label, scaleWhite)
 	speed, unit := v.fanSpeed()
-	c.parts(240, 298, 6, part{60, square, white, speed}, part{34, square, white, unit})
-	c.fan(240, 372, 46, v.spin[1], to, black)
+	c.parts(240, 298, 6, part{60, square, scaleWhite, speed}, part{34, square, scaleWhite, unit})
+	c.fan(240, 366, 42, v.spin[1], to, black)
 }
 
 func drawOldLCD(c *canvas, v *view) {
