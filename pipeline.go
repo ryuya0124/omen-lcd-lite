@@ -54,7 +54,7 @@ func sampler(o options) func(*job) {
 	history := new([historySize][2]uint8)
 	return func(j *job) {
 		if s == nil {
-			s = newSensorReader(o.gpu, o.afterburner)
+			s = newSensorReader(o, o.afterburner)
 			time.Sleep(300 * time.Millisecond) // CPU load needs two readings
 		}
 		if lastAt.IsZero() || j.start.Sub(lastAt) >= o.sensorInterval {

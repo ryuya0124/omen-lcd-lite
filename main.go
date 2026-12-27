@@ -97,9 +97,9 @@ func signal(name string) error {
 	return windows.SetEvent(h)
 }
 
-// newSignal creates an event that the same user can set without elevation,
-// even when this process runs as administrator.
-func newSignal(name string) (<-chan struct{}, error) {
+// userAccess lets the same user open an object without elevation, even when
+// this process runs as administrator.
+func userAccess() (*windows.SecurityAttributes, error) {
 	user, err := windows.GetCurrentProcessToken().GetTokenUser()
 	if err != nil {
 		return nil, err
@@ -108,9 +108,18 @@ func newSignal(name string) (<-chan struct{}, error) {
 	if err != nil {
 		return nil, err
 	}
-	sa := windows.SecurityAttributes{SecurityDescriptor: sd}
-	sa.Length = uint32(unsafe.Sizeof(sa))
-	h, err := windows.CreateEvent(&sa, 0, 0, windows.StringToUTF16Ptr(name))
+	sa := &windows.SecurityAttributes{SecurityDescriptor: sd}
+	sa.Length = uint32(unsafe.Sizeof(*sa))
+	return sa, nil
+}
+
+// newSignal returns a channel that receives when the named event is set.
+func newSignal(name string) (<-chan struct{}, error) {
+	sa, err := userAccess()
+	if err != nil {
+		return nil, err
+	}
+	h, err := windows.CreateEvent(sa, 0, 0, windows.StringToUTF16Ptr(name))
 	if err != nil {
 		return nil, err
 	}
@@ -151,7 +160,7 @@ func detect(o options, w io.Writer) error {
 
 // sample takes one reading; CPU load needs two points in time.
 func sample(o options, afterburner bool) sensors {
-	s := newSensorReader(o.gpu, afterburner)
+	s := newSensorReader(o, afterburner)
 	defer s.close()
 	time.Sleep(500 * time.Millisecond)
 	return s.read(time.Now())
@@ -198,7 +207,11 @@ func renderPreview(o options) error {
 }
 
 func runLocked(mode string, args []string, o options) int {
-	mutex, err := windows.CreateMutex(nil, true, windows.StringToUTF16Ptr(mutexName))
+	sa, err := userAccess()
+	if err != nil {
+		return exitFailure
+	}
+	mutex, err := windows.CreateMutex(sa, true, windows.StringToUTF16Ptr(mutexName))
 	if err != nil { // includes ERROR_ALREADY_EXISTS
 		return exitRunning
 	}
@@ -211,6 +224,7 @@ func runLocked(mode string, args []string, o options) int {
 	if a.stop, err = newSignal(stopName); err == nil {
 		a.reload, err = newSignal(reloadName)
 	}
+	defer func() { a.helper.resume() }()
 	var reason string
 	for err == nil {
 		if reason, err = a.run(); reason != reasonReload {
@@ -294,6 +308,9 @@ func (a *app) run() (string, error) {
 	pipe := newPipeline(a.o, r)
 	defer pipe.stop()
 	audio := newAudioGuard(a.o.audio, a.o.audioLimit)
+	if a.o.onHelper != onHelperSuspend { // the option may have changed on reload
+		a.helper.resume()
+	}
 	if a.o.onHelper == onHelperForce {
 		a.helper = nil
 	} else if a.helper == nil {
@@ -339,6 +356,9 @@ func (a *app) run() (string, error) {
 		if helper != nil && !now.Before(nextCheck) {
 			nextCheck = now.Add(a.o.helperCheck)
 			busy = helper.active(now)
+			if busy && a.o.onHelper == onHelperSuspend {
+				helper.pause()
+			}
 			if busy && a.o.onHelper == onHelperExit && now.Sub(started) > a.o.helperQuiet {
 				return "", stopError{exitHelper, "HP helper is active"}
 			}

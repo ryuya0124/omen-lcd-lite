@@ -1,4 +1,10 @@
 *.exe
 *.dll
 *.jpg
+*.syso
 status.txt
+bin/
+obj/
+dist/
+*.log
+trace.csv

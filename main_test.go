@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"image/jpeg"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
@@ -209,5 +210,28 @@ func TestSensorFallback(t *testing.T) {
 	a.cpuLoad = 10
 	if s := a.or(sensors{60, 99, 40, 50}); s != (sensors{60, 10, 40, 50}) {
 		t.Errorf("%+v", s)
+	}
+}
+
+func TestPauseHelper(t *testing.T) {
+	c := exec.Command("ping", "-n", "30", "127.0.0.1")
+	if err := c.Start(); err != nil {
+		t.Skip(err)
+	}
+	defer func() { _ = c.Process.Kill(); _ = c.Wait() }()
+	pid := uint32(c.Process.Pid)
+	idle := func() bool {
+		time.Sleep(300 * time.Millisecond)
+		a := processCycles(pid)
+		time.Sleep(1300 * time.Millisecond)
+		return a != 0 && a == processCycles(pid)
+	}
+	w := &helperWatch{running: map[uint32]bool{pid: true}}
+	if w.pause(); !idle() {
+		t.Error("helper still runs after pause")
+	}
+	w.pause() // must not suspend twice
+	if w.resume(); idle() {
+		t.Error("helper did not continue after resume")
 	}
 }

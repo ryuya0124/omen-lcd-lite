@@ -27,9 +27,10 @@ type sensorReader struct {
 	nvml        bool
 	gpu         uintptr
 	extra       *mahm
+	feed        *tempFeed
 }
 
-func newSensorReader(gpu string, afterburner bool) *sensorReader {
+func newSensorReader(o options, afterburner bool) *sensorReader {
 	r := &sensorReader{}
 	r.cpuLoad() // the first call only sets the baseline
 	if nvmlInit.Find() == nil {
@@ -39,12 +40,18 @@ func newSensorReader(gpu string, afterburner bool) *sensorReader {
 		}
 	}
 	if afterburner {
-		r.extra = &mahm{gpu: gpu}
+		r.extra = &mahm{gpu: o.gpu}
+	}
+	if o.cpuTempURL != "" {
+		r.feed = newTempFeed(o.cpuTempURL, o.cpuTempKey)
 	}
 	return r
 }
 
 func (r *sensorReader) close() {
+	if r.feed != nil {
+		r.feed.close()
+	}
 	if r.nvml {
 		nvmlShutdown.Call()
 	}
@@ -65,6 +72,9 @@ func (r *sensorReader) read(now time.Time) sensors {
 		if rc, _, _ := nvmlUtilization.Call(r.gpu, uintptr(unsafe.Pointer(&u))); rc == 0 {
 			s.gpuLoad = float64(u.gpu)
 		}
+	}
+	if r.feed != nil {
+		s.cpuTemp = r.feed.read(now)
 	}
 	if r.extra != nil {
 		s = s.or(r.extra.read(now))

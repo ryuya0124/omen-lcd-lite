@@ -7,23 +7,32 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
+
+	"golang.org/x/sys/windows"
 )
 
 const (
-	onHelperWait  = "wait"
-	onHelperExit  = "exit"
-	onHelperForce = "force"
+	onHelperWait    = "wait"
+	onHelperExit    = "exit"
+	onHelperForce   = "force"
+	onHelperSuspend = "suspend"
 )
 
 type options struct {
 	config, onHelper, helpers, device, gpu, cpus, audio, status, trace, out string
+	cpuTempURL, cpuTempKey                                                  string
 	template, background, packetGap                                         string
 	interval, refresh, helperCheck, helperQuiet, maxTime, sensorInterval    time.Duration
 	quality, loadStep, audioLimit, fps                                      int
 	afterburner, everyFrame, demo                                           bool
 }
+
+// elevated reports administrator rights. The config file belongs to the user,
+// so it must not choose files to write or processes to suspend in that case.
+func elevated() bool { return windows.GetCurrentProcessToken().IsElevated() }
 
 func appFile(root func() (string, error), name string) string {
 	dir, err := root()
@@ -36,13 +45,15 @@ func appFile(root func() (string, error), name string) string {
 func parseOptions(mode string, args []string) (o options, err error) {
 	fs := flag.NewFlagSet(mode, flag.ContinueOnError)
 	fs.StringVar(&o.config, "config", "", "JSON file with option names as keys")
-	fs.StringVar(&o.onHelper, "on-helper", onHelperWait, "when HP's helper is active: wait, exit or force")
+	fs.StringVar(&o.onHelper, "on-helper", onHelperWait, "when HP's helper is active: wait, suspend, exit or force")
 	fs.StringVar(&o.helpers, "helper-exe", "OMENLCDDisplayHelper.exe", "comma separated programs to avoid")
 	fs.DurationVar(&o.helperCheck, "helper-check", 5*time.Second, "how often to look for the helper")
 	fs.DurationVar(&o.helperQuiet, "helper-quiet", 4*time.Second, "how long the helper must be idle before sending")
 	fs.StringVar(&o.device, "device", "auto", "vendor:product of the LCD, or auto")
 	fs.StringVar(&o.gpu, "gpu", "auto", "GPU name prefix for the optional Afterburner values, or auto")
 	fs.BoolVar(&o.afterburner, "afterburner", true, "use MSI Afterburner, if running, for missing values")
+	fs.StringVar(&o.cpuTempURL, "cpu-temp-url", "", "JSON page of a monitoring program on this PC that knows the CPU temperature")
+	fs.StringVar(&o.cpuTempKey, "cpu-temp-key", "cpuTemperature", "top level key of the temperature in that JSON")
 	fs.StringVar(&o.cpus, "cpus", "auto", "auto (last core), all, or a mask such as 0xC000")
 	fs.StringVar(&o.packetGap, "packet-gap", "auto", "pause between USB reports: auto or 0-50ms")
 	fs.StringVar(&o.trace, "trace", "", "write the timing of every frame to this CSV when stopping")
@@ -96,6 +107,9 @@ func applyConfig(fs *flag.FlagSet, o *options) error {
 	given := map[string]bool{"config": true}
 	fs.Visit(func(f *flag.Flag) { given[f.Name] = true })
 	for k, v := range values {
+		if elevated() && slices.Contains([]string{"status-file", "trace", "out", "helper-exe"}, k) {
+			return fmt.Errorf("config: %q is not allowed when running as administrator", k)
+		}
 		if fs.Lookup(k) == nil {
 			return fmt.Errorf("config: unknown option %q", k)
 		}
@@ -113,14 +127,19 @@ func (o options) validate() error {
 	if _, err := parseCPUs(o.cpus); err != nil {
 		return err
 	}
+	if o.cpuTempURL != "" {
+		if err := validateFeedURL(o.cpuTempURL); err != nil {
+			return err
+		}
+	}
 	if o.packetGap != "auto" {
 		if g, err := time.ParseDuration(o.packetGap); err != nil || g < 0 || g > 50*time.Millisecond {
 			return errors.New("packet-gap must be auto or 0-50ms")
 		}
 	}
 	switch {
-	case o.onHelper != onHelperWait && o.onHelper != onHelperExit && o.onHelper != onHelperForce:
-		return errors.New("on-helper must be wait, exit or force")
+	case !slices.Contains([]string{onHelperWait, onHelperSuspend, onHelperExit, onHelperForce}, o.onHelper):
+		return errors.New("on-helper must be wait, suspend, exit or force")
 	case !between(o.interval, time.Second, 10*time.Minute):
 		return errors.New("interval must be 1s-10m")
 	case !between(o.helperCheck, 500*time.Millisecond, 10*time.Second) || !between(o.helperQuiet, 2*time.Second, time.Minute):

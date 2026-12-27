@@ -1,0 +1,62 @@
+<Window
+    x:Class="OmenLcdLite.Settings.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:OmenLcdLite.Settings"
+    Title="OMEN LCD Lite">
+    <Window.SystemBackdrop>
+        <MicaBackdrop />
+    </Window.SystemBackdrop>
+    <Grid x:Name="Root" Padding="24,16,24,24" RowSpacing="16" ColumnSpacing="24">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="300" />
+        </Grid.ColumnDefinitions>
+
+        <TextBlock Text="LCDの表示" Style="{ThemeResource TitleTextBlockStyle}" />
+        <TextBlock x:Name="StateText" Grid.Column="1" VerticalAlignment="Bottom" TextWrapping="Wrap"
+                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+        <GridView x:Name="TemplateList" Grid.Row="1" SelectionMode="Single" AutomationProperties.Name="テンプレート">
+            <GridView.ItemTemplate>
+                <DataTemplate x:DataType="local:TemplateItem">
+                    <StackPanel Width="168" Padding="4,8" Spacing="6" ToolTipService.ToolTip="{x:Bind Description}"
+                                AutomationProperties.Name="{x:Bind Name}">
+                        <Border Width="156" Height="156" CornerRadius="78" Background="Black">
+                            <Image Source="{x:Bind Preview, Mode=OneWay}" />
+                        </Border>
+                        <TextBlock Text="{x:Bind Name}" HorizontalAlignment="Center" />
+                    </StackPanel>
+                </DataTemplate>
+            </GridView.ItemTemplate>
+        </GridView>
+
+        <ScrollViewer Grid.Row="1" Grid.Column="1">
+            <StackPanel Spacing="20" Padding="0,0,12,0">
+                <ComboBox x:Name="RateBox" Header="更新頻度" HorizontalAlignment="Stretch" />
+                <ComboBox x:Name="StepBox" Header="使用率の刻み" HorizontalAlignment="Stretch" />
+                <StackPanel Spacing="8">
+                    <TextBlock Text="「画像 + 数値」の背景" />
+                    <TextBlock x:Name="BackgroundText" TextTrimming="CharacterEllipsis"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Content="画像を選ぶ" Click="PickBackground" />
+                        <Button Content="なしにする" Click="ClearBackground" />
+                    </StackPanel>
+                </StackPanel>
+                <ComboBox x:Name="HelperBox" Header="純正の表示が動いているとき" HorizontalAlignment="Stretch" />
+            </StackPanel>
+        </ScrollViewer>
+
+        <InfoBar x:Name="Message" Grid.Row="2" IsOpen="False" />
+        <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Spacing="8">
+            <Button x:Name="PowerButton" Content="開始" Click="TogglePower" />
+            <Button x:Name="ApplyButton" Content="保存して反映" Style="{ThemeResource AccentButtonStyle}" Click="Apply" />
+        </StackPanel>
+    </Grid>
+</Window>
