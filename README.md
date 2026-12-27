@@ -76,6 +76,8 @@ OMEN Gaming HubのLCD表示（`OMENLCDDisplayHelper.exe`、1101.2612.3.0）でCP
 
 ![設定画面](docs/settings.png)
 
+（画像は、LCDのない検査用PCで撮ったものです。LCDがあれば上の注意は出ません。）
+
 | 設定 | 内容 |
 |---|---|
 | 配色 / このテンプレートの色 | 色の組み合わせ |
@@ -137,4 +139,6 @@ Windowsの「設定」→「アプリ」→「インストールされている�
 
 ビルド、コマンド、設定ファイルの全項目は [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)、通信の仕様と実測の記録は [docs/HANDOFF.md](docs/HANDOFF.md) にあります。
 
-使っている部品のライセンスは [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) を見てください。
+## ライセンス
+
+[MIT License](LICENSE) です。使っている部品のライセンスは [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) を見てください。

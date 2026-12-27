@@ -15,7 +15,7 @@ go build -trimpath -ldflags "-s -w -H=windowsgui -X main.version=$Version" -o "$
 dotnet build ui\OmenLcdLite.Settings.csproj -c Release --self-contained true -p:SelfContained=true -p:Version=$Version -p:UseSharedCompilation=false -o "$app\ui" -v q -nologo
 Get-ChildItem "$app\ui" -Recurse -Filter *.pdb | Remove-Item
 
-Copy-Item THIRD-PARTY-NOTICES.txt $app
+Copy-Item LICENSE, THIRD-PARTY-NOTICES.txt $app
 $licenses = New-Item -ItemType Directory "$app\licenses"
 $dotnet = Split-Path (Get-Command dotnet).Source
 foreach ($n in 'LICENSE.txt', 'ThirdPartyNotices.txt') { Copy-Item "$dotnet\$n" "$licenses\dotnet-$n" }
