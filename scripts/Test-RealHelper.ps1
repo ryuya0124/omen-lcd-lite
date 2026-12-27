@@ -3,7 +3,9 @@
 Checks "--on-helper suspend" against HP's real helper.
 .DESCRIPTION
 Expects the helper to be suspended already. It runs for a few seconds in total
-and is suspended again at the end, whatever happens.
+and is suspended again at the end, whatever happens. Commands that piled up while it
+was suspended are carried out then, "Sleep" for example turns the screen off.
+Look at the LCD afterwards: successful sending does not prove a visible picture.
 #>
 param(
     [Parameter(Mandatory)][string]$Engine,

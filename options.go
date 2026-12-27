@@ -28,7 +28,7 @@ type options struct {
 	cpuTempURL, cpuTempKey                                                  string
 	template, colors, background, packetGap                                 string
 	interval, refresh, helperCheck, helperQuiet, maxTime, sensorInterval    time.Duration
-	quality, loadStep, audioLimit, fps                                      int
+	quality, loadStep, audioLimit, fps, brightness                          int
 	afterburner, everyFrame, demo                                           bool
 }
 
@@ -63,6 +63,7 @@ func parseOptions(mode string, args []string) (o options, err error) {
 	fs.DurationVar(&o.refresh, "refresh", time.Minute, "resend an unchanged image after this time, 0 never")
 	fs.IntVar(&o.loadStep, "load-step", 5, "round usage to this many percent")
 	fs.IntVar(&o.quality, "quality", 80, "JPEG quality (30-100)")
+	fs.IntVar(&o.brightness, "brightness", 100, "screen brightness in percent (10-100)")
 	fs.StringVar(&o.template, "template", "dual", "display template, see the templates command")
 	fs.StringVar(&o.colors, "colors", schemes[0].ID, "accent colors, see the colors command")
 	fs.StringVar(&o.background, "background", "", "PNG or JPEG for the image template")
@@ -162,6 +163,8 @@ func (o options) validate() error {
 		return errors.New("sensor-interval must be 500ms-1m")
 	case findTemplate(o.template) == nil:
 		return fmt.Errorf("unknown template %q", o.template)
+	case o.brightness < 10 || o.brightness > 100:
+		return errors.New("brightness must be 10-100")
 	case findScheme(o.colors) == nil:
 		return fmt.Errorf("unknown colors %q", o.colors)
 	case o.refresh < 0 || o.maxTime < 0:

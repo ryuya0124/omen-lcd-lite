@@ -95,6 +95,7 @@ type lcdDevice struct {
 	event  windows.Handle
 	ov     windows.Overlapped
 	buf    [reportSize]byte
+	litAt  time.Time
 }
 
 func openLCD(ids []string) (*lcdDevice, error) {
@@ -131,6 +132,20 @@ func (d *lcdDevice) show(jpg []byte, gap time.Duration) error {
 			return fmt.Errorf("packet %d: %w", i, err)
 		}
 	}
+	return nil
+}
+
+// light sets the brightness now and then, so that the screen also comes back
+// after something else has turned it off.
+func (d *lcdDevice) light(percent int) error {
+	if !d.litAt.IsZero() && time.Since(d.litAt) < time.Minute {
+		return nil
+	}
+	fillBrightness(&d.buf, percent)
+	if err := d.write(); err != nil {
+		return fmt.Errorf("brightness: %w", err)
+	}
+	d.litAt = time.Now()
 	return nil
 }
 

@@ -415,6 +415,7 @@ func (a *app) run() (string, error) {
 			nextCheck = now.Add(a.o.helperCheck)
 			busy = helper.active(now)
 			if busy && a.o.onHelper == onHelperSuspend && helper.pause() {
+				pipe.yield() // reopen: the helper may have turned the screen off
 				busy, shownAt = false, time.Time{}
 				a.stats.pauses++
 				nextSample = now.Add(300 * time.Millisecond)

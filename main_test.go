@@ -345,3 +345,12 @@ func TestRestoreHelpers(t *testing.T) {
 		t.Errorf("restored %d, still suspended %v", n, isSuspended(pid))
 	}
 }
+
+func TestBrightnessPacket(t *testing.T) {
+	var b [reportSize]byte
+	fillBrightness(&b, 100)
+	want := []byte{2, 0x0F, 0, 0, 0, 1, 0, 0, 1, 0, 8, 4, 100, 0, 0, 0, 0, 0, 25, 0}
+	if !bytes.Equal(b[:len(want)], want) {
+		t.Errorf("got % x", b[:len(want)])
+	}
+}

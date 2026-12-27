@@ -108,7 +108,10 @@ func (p *pipeline) runUSB(o options) {
 					}
 				}
 				if j.err == nil {
-					if j.err = lcd.show(j.jpg, o.gap(len(j.jpg))); j.err != nil {
+					if j.err = lcd.light(o.brightness); j.err == nil {
+						j.err = lcd.show(j.jpg, o.gap(len(j.jpg)))
+					}
+					if j.err != nil {
 						drop()
 					}
 				}
