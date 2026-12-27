@@ -14,6 +14,8 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+const hpHelper = "OMENLCDDisplayHelper.exe"
+
 const (
 	onHelperWait    = "wait"
 	onHelperExit    = "exit"
@@ -46,7 +48,7 @@ func parseOptions(mode string, args []string) (o options, err error) {
 	fs := flag.NewFlagSet(mode, flag.ContinueOnError)
 	fs.StringVar(&o.config, "config", "", "JSON file with option names as keys")
 	fs.StringVar(&o.onHelper, "on-helper", onHelperWait, "when HP's helper is active: wait, suspend, exit or force")
-	fs.StringVar(&o.helpers, "helper-exe", "OMENLCDDisplayHelper.exe", "comma separated programs to avoid")
+	fs.StringVar(&o.helpers, "helper-exe", hpHelper, "comma separated programs to avoid")
 	fs.DurationVar(&o.helperCheck, "helper-check", 5*time.Second, "how often to look for the helper")
 	fs.DurationVar(&o.helperQuiet, "helper-quiet", 4*time.Second, "how long the helper must be idle before sending")
 	fs.StringVar(&o.device, "device", "auto", "vendor:product of the LCD, or auto")
@@ -85,12 +87,23 @@ func parseOptions(mode string, args []string) (o options, err error) {
 	return o, o.validate()
 }
 
-// applyConfig fills options that were not given on the command line.
+// applyConfig fills options that were not given on the command line. The
+// installer puts defaults next to the program; the file of the user wins.
 func applyConfig(fs *flag.FlagSet, o *options) error {
-	path, required := o.config, o.config != ""
-	if !required {
-		path = appFile(os.UserConfigDir, "config.json")
+	given := map[string]bool{"config": true}
+	fs.Visit(func(f *flag.Flag) { given[f.Name] = true })
+	if o.config != "" {
+		return applyFile(fs, given, o.config, true)
 	}
+	if exe, err := os.Executable(); err == nil {
+		if err := applyFile(fs, given, filepath.Join(filepath.Dir(exe), "defaults.json"), false); err != nil {
+			return err
+		}
+	}
+	return applyFile(fs, given, appFile(os.UserConfigDir, "config.json"), false)
+}
+
+func applyFile(fs *flag.FlagSet, given map[string]bool, path string, required bool) error {
 	b, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) && !required {
 		return nil
@@ -105,8 +118,6 @@ func applyConfig(fs *flag.FlagSet, o *options) error {
 	if err := json.Unmarshal(b, &values); err != nil {
 		return fmt.Errorf("config: %w", err)
 	}
-	given := map[string]bool{"config": true}
-	fs.Visit(func(f *flag.Flag) { given[f.Name] = true })
 	for k, v := range values {
 		if elevated() && slices.Contains([]string{"status-file", "trace", "out", "helper-exe"}, k) {
 			return fmt.Errorf("config: %q is not allowed when running as administrator", k)

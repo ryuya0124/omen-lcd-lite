@@ -1,0 +1,66 @@
+# Builds the installer, tries it on a clean PC and publishes it for version tags.
+name: installer
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+      - name: Test
+        shell: pwsh
+        run: |
+          go vet ./...
+          if ($LASTEXITCODE) { exit 1 }
+          go test ./...
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+      - name: Build
+        shell: pwsh
+        run: |
+          $version = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '0.0.0' }
+          ./scripts/Build-Installer.ps1 -Version $version
+      - name: Install, update and uninstall
+        shell: pwsh
+        run: ./scripts/Test-Installer.ps1 -Setup (Get-Item dist/*.exe).FullName
+      - name: Checksum
+        shell: pwsh
+        run: |
+          $f = Get-Item dist/*.exe
+          "$((Get-FileHash $f).Hash.ToLower())  $($f.Name)" | Set-Content dist/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer
+          path: |
+            dist/*.exe
+            dist/SHA256SUMS.txt
+          retention-days: 7
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: installer
+      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "OMEN LCD Lite $GITHUB_REF_NAME" --generate-notes *.exe SHA256SUMS.txt
+        env:
+          GH_TOKEN: ${{ github.token }}

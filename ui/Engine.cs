@@ -103,13 +103,21 @@ internal sealed class Engine
         return "";
     }
 
-    public static JsonObject LoadConfig()
+    /// <summary>The settings of the user on top of the defaults that the installer wrote.</summary>
+    public JsonObject LoadConfig()
+    {
+        var config = Program == null ? [] : Load(Path.Combine(Path.GetDirectoryName(Program)!, "defaults.json"));
+        foreach (var (key, value) in Load(ConfigPath)) config[key] = value?.DeepClone();
+        return config;
+    }
+
+    private static JsonObject Load(string path)
     {
         try
         {
-            return JsonNode.Parse(File.ReadAllText(ConfigPath)) as JsonObject ?? [];
+            return JsonNode.Parse(File.ReadAllText(path)) as JsonObject ?? [];
         }
-        catch (Exception e) when (e is IOException or JsonException)
+        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
         {
             return [];
         }

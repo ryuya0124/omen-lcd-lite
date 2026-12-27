@@ -3,12 +3,18 @@ package main
 import (
 	"bytes"
 	"encoding/binary"
+	"encoding/xml"
+	"fmt"
 	"image/jpeg"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
+	"unicode/utf16"
+
+	"golang.org/x/sys/windows"
 )
 
 func TestPackets(t *testing.T) {
@@ -275,5 +281,67 @@ func TestMissingBackgroundIsNotFatal(t *testing.T) {
 	r := testRenderer(t, "--template", "image", "--background", `C:\does\not\exist.png`)
 	if r.warning == "" {
 		t.Error("no warning")
+	}
+}
+
+func TestTaskDefinition(t *testing.T) {
+	b, err := taskDefinition("S-1-5-32-545", `C:\A & B\omen-lcd-lite.exe`, `C:\D\status.txt`)
+	if err != nil || b[0] != 0xFF || b[1] != 0xFE {
+		t.Fatal(err, "no UTF-16 mark")
+	}
+	u := make([]uint16, len(b)/2-1)
+	for i := range u {
+		u[i] = uint16(b[2*i+2]) | uint16(b[2*i+3])<<8
+	}
+	s := strings.Replace(string(utf16.Decode(u)), `encoding="UTF-16"`, `encoding="UTF-8"`, 1)
+	var task struct {
+		Command string `xml:"Actions>Exec>Command"`
+		User    string `xml:"Triggers>LogonTrigger>UserId"`
+	}
+	if err := xml.Unmarshal([]byte(s), &task); err != nil {
+		t.Fatal(err)
+	}
+	if task.Command != `C:\A & B\omen-lcd-lite.exe` || task.User != "S-1-5-32-545" {
+		t.Errorf("got %+v", task)
+	}
+}
+
+func TestRestoreHelpers(t *testing.T) {
+	src, err := exec.LookPath("ping")
+	if err != nil {
+		t.Skip(err)
+	}
+	b, err := os.ReadFile(src)
+	if err != nil {
+		t.Skip(err)
+	}
+	name := fmt.Sprintf("lcdlite-restore-%d.exe", os.Getpid())
+	exe := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(exe, b, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	c := exec.Command(exe, "-n", "30", "127.0.0.1")
+	if err := c.Start(); err != nil {
+		t.Skip(err)
+	}
+	defer func() { _ = c.Process.Kill(); _ = c.Wait() }()
+	pid := uint32(c.Process.Pid)
+	time.Sleep(300 * time.Millisecond)
+	if isSuspended(pid) || restoreHelpers([]string{name}) != 0 {
+		t.Error("a running helper must not be touched")
+	}
+	h, err := windows.OpenProcess(windows.PROCESS_SUSPEND_RESUME, false, pid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer windows.CloseHandle(h)
+	ntSuspend.Call(uintptr(h))
+	ntSuspend.Call(uintptr(h))
+	time.Sleep(200 * time.Millisecond)
+	if !isSuspended(pid) {
+		t.Fatal("not recognized as suspended")
+	}
+	if n := restoreHelpers([]string{name}); n != 1 || isSuspended(pid) {
+		t.Errorf("restored %d, still suspended %v", n, isSuspended(pid))
 	}
 }

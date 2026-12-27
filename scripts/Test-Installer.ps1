@@ -1,0 +1,100 @@
+<#
+.SYNOPSIS
+Installs, updates and removes the program on a throw-away PC and checks the result.
+.DESCRIPTION
+Uses a stand-in for HP's helper. Refuses to run outside GitHub Actions, because
+it would replace a real installation.
+#>
+param([Parameter(Mandatory)][string]$Setup)
+$ErrorActionPreference = 'Stop'
+if (-not $env:GITHUB_ACTIONS) { throw 'only for a throw-away PC' }
+Add-Type -Namespace Win -Name Nt -MemberDefinition '[DllImport("ntdll.dll")] public static extern int NtSuspendProcess(IntPtr p);'
+$app = "$env:ProgramFiles\omen-lcd-lite"
+$data = "$env:ProgramData\omen-lcd-lite"
+$config = "$env:APPDATA\omen-lcd-lite"
+$link = "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\OMEN LCD Lite.lnk"
+$script:failed = 0
+function Check([string]$what, [bool]$ok) {
+    if (-not $ok) { $script:failed++ }
+    '{0} {1}' -f $(if ($ok) { 'ok  ' } else { 'FAIL' }), $what
+}
+function Invoke-Setup([string]$file, [string[]]$options) {
+    $log = "$env:RUNNER_TEMP\setup-$([IO.Path]::GetRandomFileName()).log"
+    $p = Start-Process $file (@('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=`"$log`"") + $options) -Wait -PassThru
+    if ($p.ExitCode) { Get-Content $log -Tail 40 | Out-Host }
+    $p.ExitCode
+}
+function Wait-Until([scriptblock]$test, [int]$seconds = 20) {
+    for ($i = 0; $i -lt $seconds * 2; $i++) { if (& $test) { return $true }; Start-Sleep -Milliseconds 500 }
+    $false
+}
+function Get-Task { Get-ScheduledTask 'OMEN LCD Lite' -ErrorAction SilentlyContinue }
+function Uninstall {
+    # The uninstaller continues from a copy of itself, so wait for the files.
+    $code = Invoke-Setup "$app\unins000.exe"
+    Check "uninstaller exit code $code" ($code -eq 0)
+    Check 'program folder removed' (Wait-Until { -not (Test-Path $app) })
+    Check 'task removed' (-not (Get-Task))
+    Check 'shared data removed' (-not (Test-Path $data))
+    Check 'shortcut removed' (-not (Test-Path $link))
+    Check 'no process left' (-not (Get-Process omen-lcd-lite, OmenLcdLite.Settings -ErrorAction SilentlyContinue))
+}
+
+$fakeExe = "$env:RUNNER_TEMP\OMENLCDDisplayHelper.exe"
+Copy-Item "$env:SystemRoot\System32\ping.exe" $fakeExe
+$fake = Start-Process $fakeExe '-t -w 200 127.0.0.1' -WindowStyle Hidden -PassThru
+function Test-FakeSuspended {
+    $fake.Refresh()
+    @($fake.Threads | Where-Object { $_.ThreadState -eq 'Wait' -and $_.WaitReason -eq 'Suspended' }).Count * 2 -gt $fake.Threads.Count
+}
+
+'== first installation, HP helper gets paused'
+$code = Invoke-Setup $Setup '/HELPER=suspend'
+Check "setup exit code $code" ($code -eq 0)
+Check 'engine installed' (Test-Path "$app\omen-lcd-lite.exe")
+Check '.NET runtime included' (Test-Path "$app\ui\coreclr.dll")
+Check 'choice stored' ((Get-Content "$app\defaults.json" -Raw | ConvertFrom-Json).'on-helper' -eq 'suspend')
+$task = Get-Task
+Check 'task runs elevated' ($task.Principal.RunLevel -eq 'Highest')
+Check 'task starts 20 s after logon' ($task.Triggers[0].CimClass.CimClassName -eq 'MSFT_TaskLogonTrigger' -and $task.Triggers[0].Delay -eq 'PT20S')
+Check 'task uses the installed program' ($task.Actions[0].Execute -eq "$app\omen-lcd-lite.exe")
+$writers = (Get-Acl $data).Access | Where-Object { $_.FileSystemRights -match 'Write|Modify|FullControl' -and $_.IdentityReference -notmatch 'Administrators|SYSTEM' }
+Check 'shared data is protected' (-not $writers)
+Check 'listed in installed apps' ((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*').DisplayName -contains 'OMEN LCD Lite')
+Check 'shortcut' (Test-Path $link)
+if (Get-Process omen-lcd-lite -ErrorAction SilentlyContinue) { 'engine was started by the task' }
+else { 'no interactive session for the task, starting the engine directly'; Start-Process "$app\omen-lcd-lite.exe" run }
+Check 'helper paused by the engine' (Wait-Until { Test-FakeSuspended })
+Start-Sleep 6
+Get-Content "$data\status.txt", "$env:LOCALAPPDATA\omen-lcd-lite\status.txt" -ErrorAction SilentlyContinue
+$ui = Start-Process "$app\ui\OmenLcdLite.Settings.exe" -PassThru
+Check 'settings window opens' (Wait-Until { $ui.Refresh(); -not $ui.HasExited -and $ui.MainWindowHandle -ne 0 })
+
+'== update while everything is running'
+$null = New-Item -ItemType Directory $config -Force
+'{"template": "clock", "on-helper": "suspend"}' | Set-Content "$config\config.json"
+$code = Invoke-Setup $Setup
+Check "setup exit code $code" ($code -eq 0)
+Check 'choice kept' ((Get-Content "$app\defaults.json" -Raw | ConvertFrom-Json).'on-helper' -eq 'suspend')
+
+'== removal while the helper is paused'
+if (-not (Get-Process omen-lcd-lite -ErrorAction SilentlyContinue)) { Start-Process "$app\omen-lcd-lite.exe" run }
+Check 'helper paused again' (Wait-Until { Test-FakeSuspended })
+Uninstall
+Check 'helper works again' (-not (Test-FakeSuspended))
+Check 'settings kept' (Test-Path "$config\config.json")
+
+'== helper that was left suspended by hand, no autostart'
+Remove-Item $config -Recurse
+$code = Invoke-Setup $Setup '/TASKS=""'
+Check "setup exit code $code" ($code -eq 0)
+Check 'no task without autostart' (-not (Get-Task))
+Check 'safe default' ((Get-Content "$app\defaults.json" -Raw | ConvertFrom-Json).'on-helper' -eq 'wait')
+$null = [Win.Nt]::NtSuspendProcess($fake.Handle)
+Check 'helper suspended by hand' (Wait-Until { Test-FakeSuspended })
+Uninstall
+Check 'helper works again' (-not (Test-FakeSuspended))
+
+$fake.Kill()
+if ($script:failed) { throw "$script:failed checks failed" }
+'all checks passed'

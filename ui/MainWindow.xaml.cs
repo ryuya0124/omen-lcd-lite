@@ -64,7 +64,7 @@ public sealed partial class MainWindow : Window
     {
         try
         {
-            config = Engine.LoadConfig();
+            config = engine.LoadConfig();
             var items = await engine.ListAsync<TemplateItem>("templates");
             ColorBox.ItemsSource = (await engine.ListAsync<NamedItem>("colors")).ConvertAll(c => new Choice(c.Name, "colors", c.Id));
             background = config["background"]?.ToString() ?? "";
@@ -81,7 +81,7 @@ public sealed partial class MainWindow : Window
             await LoadPreviewsAsync();
             AutostartText.Text = await Engine.HasTaskAsync()
                 ? "ログオン時に自動で起動します。変更は自動で保存されます。"
-                : "自動起動は未設定です。scripts\\Install.ps1 で設定できます。変更は自動で保存されます。";
+                : "自動起動は未設定です。セットアップをもう一度実行すると設定できます。変更は自動で保存されます。";
         }
         catch (Exception e)
         {
@@ -132,7 +132,7 @@ public sealed partial class MainWindow : Window
     {
         try
         {
-            config = Engine.LoadConfig();
+            config = engine.LoadConfig();
             if (TemplateList.SelectedItem is TemplateItem t) config["template"] = t.Id;
             config["background"] = background;
             config["fps"] = 0;

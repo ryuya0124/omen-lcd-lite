@@ -32,6 +32,9 @@ const (
 	maxConsecutiveErrors = 3
 )
 
+// version is set by the release build.
+var version = "dev"
+
 type stopError struct {
 	code   int
 	reason string
@@ -44,6 +47,22 @@ func main() {
 	mode, args := "run", os.Args[1:]
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		mode, args = args[0], args[1:]
+	}
+	var special func() error // commands that work without a valid config file
+	switch mode {
+	case "version":
+		special = func() error { _, err := fmt.Fprintln(out, version); return err }
+	case "setup":
+		special = setup
+	case "unsetup":
+		special = func() error { return unsetup([]string{hpHelper}) }
+	}
+	if special != nil {
+		if err := special(); err != nil {
+			fmt.Fprintln(out, err)
+			os.Exit(exitFailure)
+		}
+		return
 	}
 	o, err := parseOptions(mode, args)
 	if err != nil {
@@ -71,7 +90,7 @@ func main() {
 	case "run", "once":
 		os.Exit(runLocked(mode, args, o))
 	default:
-		fmt.Fprintln(out, "commands: run (default), once, detect, templates, colors, render, reload, stop")
+		fmt.Fprintln(out, "commands: run (default), once, detect, templates, colors, render, reload, stop, version, setup, unsetup")
 		os.Exit(exitUsage)
 	}
 	if err != nil {
