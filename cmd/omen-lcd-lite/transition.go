@@ -65,7 +65,8 @@ func (c *canvas) ease(k spot, target float64) float64 {
 	return l.from + (l.to-l.from)*c.progress(l.since)
 }
 
-func layout(f font.Face, x int, s string) (out []letter) {
+func layout(out []letter, f font.Face, x int, s string) []letter {
+	out = out[:0]
 	dot, before := fixed.I(x), rune(-1)
 	for _, r := range s {
 		if before >= 0 {
@@ -90,12 +91,11 @@ func (c *canvas) live(k spot, left, y, size int, w weight, col rgba, s string) {
 	t := c.texts[k]
 	switch {
 	case t == nil:
-		t = &shownText{text: s, col: col, oldCol: col, now: layout(f, left, s)}
-		t.old = t.now
+		t = &shownText{text: s, col: col, oldCol: col, now: layout(nil, f, left, s)}
 		c.texts[k] = t
 	case t.text != s:
-		t.old, t.oldCol = t.now, t.col
-		t.text, t.col, t.now, t.since = s, col, layout(f, left, s), c.clock
+		t.old, t.now, t.oldCol = t.now, t.old, t.col
+		t.text, t.col, t.now, t.since = s, col, layout(t.now, f, left, s), c.clock
 	default:
 		t.col = col
 	}

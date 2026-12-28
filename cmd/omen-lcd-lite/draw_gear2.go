@@ -20,8 +20,9 @@ func drawTimeline(c *canvas, v *view) {
 		c.rect(x, y, 2*half, 88, hex(0x0D1015))
 		c.plot(x, y+2, 2*half, 86, v.line(r.line), historySize, scale(r.col, 62, 100))
 		c.rect(x, y, 5, 88, r.col)
-		c.textAt(x+16, y+58, 44, tech, mix(r.col, white, 0.3), r.name)
-		c.textRight(240+half-10, y+66, 72, tech, white, r.value)
+		labelSize, valueSize := c.fitRow(2*half-36, tech, r.name, 44, r.value, 72)
+		c.textAt(x+16, y+58, labelSize, tech, mix(r.col, white, 0.3), r.name)
+		c.textRight(240+half-10, y+66, valueSize, tech, white, r.value)
 	}
 	c.status(v, 457, 38, gray, factDiskTemp)
 }
@@ -464,8 +465,10 @@ func drawPlant(c *canvas, v *view) {
 		h := 126 * s[i].loadLevel / 1000
 		c.rect(x+10, 296-h, 22, h, s[i].col)
 		c.box(x+10, 170, 22, 126, hex(0x4A5362))
-		c.textAt(x+38, 206, 38, tech, s[i].col, s[i].name)
-		c.textRight(x+212, 207, c.fit(46, 98, tech, orDash(s[i].load)), tech, white, orDash(s[i].load))
+		value := orDash(s[i].load)
+		labelSize, valueSize := c.fitRow(166, tech, s[i].name, 38, value, c.fit(46, 98, tech, value))
+		c.textAt(x+38, 206, labelSize, tech, s[i].col, s[i].name)
+		c.textRight(x+212, 207, valueSize, tech, white, value)
 		c.temperature(&s[i], x+122, 288, 86, 172, tech)
 	}
 	c.disc(240, 350, 46, hex(0x4A5362))

@@ -1,5 +1,7 @@
 # 引き継ぎメモ（2026-12-27時点）
 
+本体のソースとテストは `cmd/omen-lcd-lite/` にあります。以下のGoファイル名はこのディレクトリを基準とし、コマンドはリポジトリのルートから実行します。本体のビルドは `go build -o omen-lcd-lite.exe ./cmd/omen-lcd-lite`、アイコン用の `cmd/omen-lcd-lite/rsrc_windows_amd64.syso` の再生成と配布用ビルドは [開発手順](DEVELOPMENT.md#ビルド) を参照してください。
+
 ## 1. なぜ作ったか
 
 HPの `OMENLCDDisplayHelper.exe` は、CPU/GPUの表示のたびに画像ファイルを作り、送って、消します。ゲーム中の音途切れを調べたところ、このヘルパーを一時停止すると音の異常がほぼ止まりました。その代わりとして本ツールを作りました。
@@ -83,7 +85,7 @@ HPの `OMENLCDDisplayHelper.exe` は、CPU/GPUの表示のたびに画像ファ�
 |---|---|
 | HPのDLLを使わずHIDへ直接送る | ファイル渡しと依存をなくすため。DLLの `Init` は2035年以降の時刻を拒否する |
 | 絵はCPUだけで描く | ゲームとGPUを取り合わない。GPUのないPCでも動く。1枚の平均0.48 ms（下記「描画とJPEGの負荷」） |
-| 文字はWindowsのフォント（Segoe UI、Bahnschrift、Consolas、Comic Sans）を読む | 見やすさのため。再配布はしない。なければGoの内蔵フォントを使う |
+| `font=auto` では従来のWindowsフォントと自前のスクエア字体を使う。指定時は `fonts.go` で書体を選び、`canvas.go` で計測と描画に同じ書体を使う | Windowsフォントは再配布しない。足りない文字は標準書体などで補い、追加フォントは再読み込み時に検証し直す |
 | 純正の一時停止に `NtChangeProcessState` を使う | ハンドルを閉じると解除されるので、本ツールが強制終了しても純正が止まったままにならない（Windows 11） |
 | LCDが見つからないときは間隔を延ばして試す | スリープ復帰やUSBの切断で終わらないようにしつつ、送信を繰り返さないため |
 | 既定は毎秒30回（v1.3.0で60から変更）。60まで選べる | 送信と描画の回数が半分になり、音への影響の余地も減る。離れて見る小さな画面では差が小さい |
@@ -103,7 +105,7 @@ HPの `OMENLCDDisplayHelper.exe` は、CPU/GPUの表示のたびに画像ファ�
 
 ### 描画とJPEGの負荷（v1.1.0）
 
-`go test -bench` で、絵作りとJPEG化を合わせた1枚の時間です。
+`go test -bench Frame -run XXX ./cmd/omen-lcd-lite` で、絵作りとJPEG化を合わせた1枚の時間です。
 
 | テンプレート | 標準の `image/jpeg` | 専用エンコーダー | さらに塗りを改良 |
 |---|---|---|---|
@@ -233,9 +235,9 @@ HPの `witmodSdkOther.dll` の `CWitmodHid_SynchronizeImage` を静的に読ん�
 2. `templates.go` の一覧に、使う値のフラグとともに加える。フラグにない値は空で渡る。設定画面には自動で出る。
 3. 動かすときは `animated` を付け、`v.t`（秒）か `v.spin`（使用率で速くなる回転数）から位置を決める。
 4. 値がないとき、100%・90℃以上のとき、ほぼ無負荷のときの絵を確かめる。
-5. `go test -bench Frame -run XXX .` で描画時間と画像の大きさを見る。目安は1枚5 ms・35 KBまで。
+5. `go test -bench Frame -run XXX ./cmd/omen-lcd-lite` で描画時間と画像の大きさを見る。目安は1枚5 ms・35 KBまで。
 
-6. `go test -run TestReadableTexts .` を通す。標準の値と最大の値の両方で、次の3つを全テンプレートについて調べる。
+6. `go test -run TestReadableTexts ./cmd/omen-lcd-lite` を通す。標準の値と最大の値の両方で、次の3つを全テンプレートについて調べる。
    - 大きさの基準は下の表。一番大きい文字が60以上あることも調べる（純正風、針の時計、`segments` を除く）。
    - `pages` を付けたテンプレートは、12ページ分を調べる。
    - 円の外に出ない。流れて動く文字は `moving` に登録して除く。

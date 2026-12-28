@@ -106,16 +106,19 @@ func (c *canvas) filled(x, y, w, h, level int, col rgba, f weight, name, value, 
 		c.rect(x+on-5, y, 5, h, col)
 	}
 	size := min(h*9/10, 64)
-	base := y + (h+size*7/10)/2
+	small := max(size*6/10, unitText)
 	right := x + w - 12
 	if unit != "" {
-		small := max(size*6/10, unitText)
 		right -= c.measure(f, small, unit)
+	}
+	nameSize, size := c.fitRow(right-x-26, f, name, min(max(size*8/10, smallText), 46), value, size)
+	base := y + (h+size*7/10)/2
+	if unit != "" {
 		c.live(spot{x, y, 0, 72}, right, base, small, f, scale(white, 80, 100), unit)
 		right -= 6
 	}
-	c.live(spot{x, y, 0, 73}, right-c.measure(f, size, value), base, size, f, white, value)
-	c.live(spot{x, y, 0, 74}, x+12, base, min(max(size*8/10, smallText), 46), f, mix(col, white, 0.55), name)
+	c.live(spot{x, y, size, 73}, right-c.measure(f, size, value), base, size, f, white, value)
+	c.live(spot{x, y, nameSize, 74}, x+12, base, nameSize, f, mix(col, white, 0.55), name)
 }
 
 // band is a filled bar as wide as the round screen is there.
@@ -358,8 +361,12 @@ func drawSpider(c *canvas, v *view) {
 		c.glow(x, y, 20, a.col, 0.7)
 		c.disc(x, y, 7, white)
 	}
+	labelRadius := 180.0
+	if c.selection != nil {
+		labelRadius = 172
+	}
 	for k, a := range axes {
-		tx, ty := polar(240, 240, 180, 60*float64(k)-30)
+		tx, ty := polar(240, 240, labelRadius, 60*float64(k)-30)
 		x, name, value := int(tx), int(ty)-19, int(ty)+26
 		if k > 2 && k < 5 {
 			name, value = int(ty)+38, int(ty)+1
@@ -417,12 +424,19 @@ func drawTiles(c *canvas, v *view) {
 		if h > 4 {
 			c.rect(x, y+118-h, 186, 4, col)
 		}
-		c.text(x+93, y+44, 40, bold, mix(col, white, 0.5), name)
 		size := 60
 		if i == 4 {
 			size = 46
 		}
-		c.say(x+93, y+102-4*(i/4), size, 172, bold, white, "", value, sign)
+		label := y + 44
+		base := y + 102 - 4*(i/4)
+		// 最下段では幅の広い書体の単位が円の端にかからないようにする。
+		if c.selection != nil && i >= 4 {
+			label -= 6
+			base -= 10
+		}
+		c.text(x+93, label, 40, bold, mix(col, white, 0.5), name)
+		c.say(x+93, base, size, 172, bold, white, "", value, sign)
 	}
 }
 

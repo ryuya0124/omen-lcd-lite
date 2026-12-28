@@ -10,7 +10,7 @@ $app = 'dist\app'
 if (Test-Path dist) { Remove-Item dist -Recurse -Force }
 $null = New-Item -ItemType Directory $app
 
-go build -trimpath -ldflags "-s -w -H=windowsgui -X main.version=$Version" -o "$app\omen-lcd-lite.exe" .
+go build -trimpath -ldflags "-s -w -H=windowsgui -X main.version=$Version" -o "$app\omen-lcd-lite.exe" ./cmd/omen-lcd-lite
 # Self-contained: the target PC needs no .NET runtime.
 dotnet build ui\OmenLcdLite.Settings.csproj -c Release --self-contained true -p:SelfContained=true -p:Version=$Version -p:UseSharedCompilation=false -o "$app\ui" -v q -nologo
 Get-ChildItem "$app\ui" -Recurse -Filter *.pdb | Remove-Item

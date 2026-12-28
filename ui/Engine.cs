@@ -13,6 +13,8 @@ internal sealed class Engine
     public static string ConfigPath { get; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "omen-lcd-lite", "config.json");
 
+    public static string CustomFontsDir { get; } = Path.Combine(Path.GetDirectoryName(ConfigPath)!, "fonts");
+
     /// <summary>The logon task writes to ProgramData, a manual start to the user's folder.</summary>
     private static readonly string[] StatusPaths =
     [
@@ -64,7 +66,7 @@ internal sealed class Engine
         }
     }
 
-    /// <summary>Reads the answer of the "templates" or "colors" command.</summary>
+    /// <summary>本体が返すテンプレート、配色、フォント、コアの一覧を読み取る。</summary>
     public async Task<List<T>> ListAsync<T>(string command)
     {
         var (code, output) = await RunAsync(command);
@@ -73,20 +75,55 @@ internal sealed class Engine
             new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? [];
     }
 
-    /// <summary>Renders every template with sample values and returns the JPEG data by ID.</summary>
-    public async Task<Dictionary<string, byte[]>> PreviewsAsync(string background, string colors, string backdrop, string template, string variant)
+    /// <summary>選択した書体と見本の値で全テンプレートを描画し、IDごとにJPEGを返す。</summary>
+    public async Task<Dictionary<string, byte[]>> PreviewsAsync(string background, string colors, string backdrop, string template, string variant, string font)
     {
         var dir = Directory.CreateTempSubdirectory("omen-lcd-lite-").FullName;
         try
         {
             var (code, output) = await RunAsync("render", "--demo", "--out", dir, "--background", background, "--colors", colors, "--backdrop", backdrop,
-                "--template", template, "--variant", variant);
+                "--template", template, "--variant", variant, "--font", font);
             if (code != 0) throw new InvalidOperationException(output);
             return Directory.GetFiles(dir, "*.jpg").ToDictionary(f => Path.GetFileNameWithoutExtension(f)!, File.ReadAllBytes);
         }
         finally
         {
             Directory.Delete(dir, true);
+        }
+    }
+
+    /// <summary>既存のファイルを残したまま追加し、本体が検証した一覧から選択用のIDを取得する。</summary>
+    public async Task<(List<FontItem> Fonts, string Id)> AddFontAsync(string source)
+    {
+        var file = new FileInfo(source);
+        if (file.Length is <= 0 or > 32 * 1024 * 1024)
+            throw new InvalidDataException("フォントは1ファイル32 MiBまでです。");
+        if (file.Name.Contains("..", StringComparison.Ordinal) ||
+            file.Extension.ToLowerInvariant() is not (".ttf" or ".otf" or ".ttc"))
+            throw new InvalidDataException("ファイル名と拡張子を確認してください。");
+
+        Directory.CreateDirectory(CustomFontsDir);
+        var path = Path.Combine(CustomFontsDir, file.Name);
+        var copy = !string.Equals(file.FullName, path, StringComparison.OrdinalIgnoreCase);
+        if (copy)
+        {
+            var stem = Path.GetFileNameWithoutExtension(file.Name);
+            for (var i = 2; File.Exists(path); i++)
+                path = Path.Combine(CustomFontsDir, $"{stem} ({i}){file.Extension}");
+            await Task.Run(() => File.Copy(file.FullName, path));
+        }
+
+        try
+        {
+            var fonts = await ListAsync<FontItem>("fonts");
+            var added = fonts.Find(f => f.Kind == "custom" && string.Equals(f.Path, path, StringComparison.OrdinalIgnoreCase));
+            if (added == null) throw new InvalidDataException("このファイルをフォントとして読み込めませんでした。");
+            return (fonts, added.Id);
+        }
+        catch
+        {
+            if (copy) File.Delete(path);
+            throw;
         }
     }
 

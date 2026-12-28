@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Media;
 namespace OmenLcdLite.Settings;
 
 public sealed record NamedItem(string Id, string Name);
+public sealed record FontItem(string Id, string Name, string Kind, string? Path);
 
 public sealed class TemplateItem : INotifyPropertyChanged
 {

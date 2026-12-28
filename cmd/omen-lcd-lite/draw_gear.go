@@ -384,6 +384,9 @@ func (c *canvas) clip(w weight, size, room int, s string) string {
 			return t
 		}
 	}
+	if c.selection != nil && len(r) > 1 {
+		return "…"
+	}
 	return s
 }
 
@@ -617,7 +620,11 @@ func drawCoreReactor(c *canvas, v *view) {
 			c.glow(x, y, 26, m.col, 0.9)
 			c.disc(x, y, 6, white)
 		}
-		c.textRight(236, 240-int(r)+14, 38, tech, m.col, m.name)
+		base := 240 - int(r) + 14
+		if c.selection != nil {
+			base += 5
+		}
+		c.textRight(236, base, 38, tech, m.col, m.name)
 	}
 	heat := float64(v.gpuLoadLevel+v.cpuLoadLevel) / 2000
 	c.glow(240, 240, 104, mix(c.gpu, c.cpu, heat), 0.35+0.4*heat+0.08*wave(v.t*0.8))
@@ -675,14 +682,16 @@ func drawPanelMeters(c *canvas, v *view) {
 		x0, y0 := polar(240, y+122, 14, a)
 		x1, y1 := polar(240, y+122, r-3, a)
 		c.stick(x0, y0, x1, y1, 7, 3, hex(0xB01818))
-		c.textAt(x+18, y+178, 48, tech, s.col, s.name)
-		c.textRight(x+w-18, y+181, 64, tech, white, value)
+		labelSize, valueSize := c.fitRow(w-46, tech, s.name, 48, value, 64)
+		c.textAt(x+18, y+178, labelSize, tech, s.col, s.name)
+		c.textRight(x+w-18, y+181, valueSize, tech, white, value)
 	}
 }
 
 func drawNixie(c *canvas, v *view) {
 	c.wash(hex(0x0C0806), hex(0x1A100A))
 	glow := hex(0xFF7A2A)
+	size := c.digitSize(84, 44, light)
 	tube := func(x, y int, d byte) {
 		c.round(x-25, y-82, 50, 106, 23, hex(0x3A3028))
 		c.round(x-23, y-80, 46, 102, 21, hex(0x140D0A))
@@ -694,7 +703,7 @@ func drawNixie(c *canvas, v *view) {
 			flicker = 0.08
 		}
 		c.glow(float64(x), float64(y)-30, 46, glow, flicker)
-		c.live(spot{x, y, 84, 0}, x-c.measure(light, 84, string(d))/2, y, 84, light, hex(0xFFD8A0), string(d))
+		c.live(spot{x, y, size, 0}, x-c.measure(light, size, string(d))/2, y-(84-size)*7/20, size, light, hex(0xFFD8A0), string(d))
 		c.rect(x-15, y+22, 30, 7, hex(0x5A4A3A))
 	}
 	digits := func(s string) string {

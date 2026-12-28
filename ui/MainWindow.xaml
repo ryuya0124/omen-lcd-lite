@@ -15,7 +15,7 @@
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="320" />
+            <ColumnDefinition Width="360" />
         </Grid.ColumnDefinitions>
 
         <Grid Grid.ColumnSpan="2" Padding="24,20,24,0" ColumnSpacing="12">
@@ -60,6 +60,19 @@
             <StackPanel Spacing="20" Padding="0,8,24,24">
                 <ComboBox x:Name="ColorBox" Header="配色" HorizontalAlignment="Stretch" SelectionChanged="SettingChanged" />
                 <ComboBox x:Name="VariantBox" Header="このテンプレートの色" HorizontalAlignment="Stretch" SelectionChanged="SettingChanged" />
+                <StackPanel Spacing="8">
+                    <ComboBox x:Name="FontBox" IsEnabled="False" Header="フォント" HorizontalAlignment="Stretch" SelectionChanged="FontChanged" />
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Button Content="フォントを追加" Padding="7,5" Click="PickFont"
+                                IsEnabled="{Binding IsEnabled, ElementName=FontBox}" />
+                        <Button Content="フォルダを開く" Padding="7,5" Click="OpenFontsFolder" />
+                        <Button Content="再読み込み" Padding="7,5" Click="ReloadFonts"
+                                IsEnabled="{Binding IsEnabled, ElementName=FontBox}" />
+                    </StackPanel>
+                    <TextBlock Text="全テンプレートに適用されます。TTF / OTF / TTC ファイルをフォルダに入れると選択肢が増えます。"
+                               TextWrapping="Wrap" Style="{ThemeResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
                 <StackPanel x:Name="BackgroundPanel" Spacing="8">
                     <TextBlock Text="背景の画像" />
                     <TextBlock x:Name="BackgroundText" TextTrimming="CharacterEllipsis"

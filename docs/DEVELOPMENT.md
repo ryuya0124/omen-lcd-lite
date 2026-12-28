@@ -4,24 +4,25 @@
 
 ## 構成
 
-- 本体はGo製の1ファイル。画像はメモリ上で作り、USBへ直接送る。
+- 本体とテストは `cmd/omen-lcd-lite/`。Goで1つの実行ファイルにまとめ、メモリ上で作った画像をUSBへ直接送る。
+- 音声の監視は `cmd/audiowatch/`、アイコンの生成は `cmd/icon/`。
 - 設定画面はWinUI 3（`ui/`）。本体をコマンドで呼び、設定は `config.json` に書く。
 - セットアップはInno Setup 6（`installer/`）。
 - HPのDLL、画像、フォント、ロゴは含まない。
 
 ## ビルド
 
-Go 1.27以降、設定画面には .NET 11 SDK、セットアップの作成には Inno Setup 6 が必要です。
+Go 1.27.5以降、設定画面には .NET 11 SDK、セットアップの作成には Inno Setup 6 が必要です。Windowsでリポジトリのルートから実行します。
 
 ```powershell
 go vet ./...; go test ./...
-go build -trimpath -ldflags "-s -w -H=windowsgui" -o omen-lcd-lite.exe .
+go build -trimpath -ldflags "-s -w -H=windowsgui" -o omen-lcd-lite.exe ./cmd/omen-lcd-lite
 go run ./cmd/icon   # アイコンを描き直すときだけ
 dotnet build ui\OmenLcdLite.Settings.csproj -c Release -p:UseSharedCompilation=false
 .\scripts\Build-Installer.ps1 -Version 1.0.0
 ```
 
-アイコンは `cmd/icon` が描き、`ui/app.ico`、`installer/wizard.bmp`、`docs/icon.png` に書きます。本体に入れる `rsrc_windows_amd64.syso` は、`go run github.com/akavel/rsrc@v0.10.2 -ico ui/app.ico -arch amd64 -o rsrc_windows_amd64.syso` で作り直します。
+アイコンは `cmd/icon` が描き、`ui/app.ico`、`installer/wizard.bmp`、`docs/icon.png` に書きます。本体に入れる `cmd/omen-lcd-lite/rsrc_windows_amd64.syso` は、`go run github.com/akavel/rsrc@v0.10.2 -ico ui/app.ico -arch amd64 -o cmd/omen-lcd-lite/rsrc_windows_amd64.syso` で作り直します。
 
 テストは実機に触れません。`v1.0.0` のようなタグをpushすると、GitHub Actionsがセットアップを作り、まっさらなWindowsでインストール、更新、アンインストールを試してから公開します。
 
@@ -33,7 +34,7 @@ dotnet build ui\OmenLcdLite.Settings.csproj -c Release -p:UseSharedCompilation=f
 | `once` | 1枚だけ送る |
 | `check` | 対応するLCDがあれば終了コード0、なければ8 |
 | `detect` | LCD、HPヘルパー、センサーの検出結果。LCDには送らない |
-| `templates` / `colors` / `cores` | テンプレート / 配色 / CPUコアの一覧（JSON） |
+| `templates` / `colors` / `fonts` / `cores` | テンプレート / 配色 / フォント / CPUコアの一覧（JSON） |
 | `render --demo --out <ファイルまたはフォルダー>` | 画像を作るだけ |
 | `reload` / `stop` | 設定の読み直し / 停止 |
 
@@ -56,6 +57,7 @@ dotnet build ui\OmenLcdLite.Settings.csproj -c Release -p:UseSharedCompilation=f
 | `template` | `dual` | 表示の種類 |
 | `variant` | `1` | 色違いのあるテンプレート（「純正風」、`terminal`、`sonar`）の色（1から） |
 | `colors` | `ember` | 配色。`ember`、`aurora`、`omen`、`gold`、`mono` |
+| `font` | `auto` | テンプレート標準の字体。`fonts` のIDか、フォントファイルのパスを指定すると全テンプレートの文字に適用 |
 | `background` | なし | 「画像」のテンプレートの背景（PNG/JPEG、8192ピクセルまで）。読めないときは標準の背景 |
 | `fps` | `30` | 毎秒の更新回数（5〜60）。`0` は `interval` を使う |
 | `interval` | `10s` | 更新間隔（1秒〜10分）。`fps` を書かずにこれだけ書いた場合も有効 |
@@ -85,6 +87,18 @@ dotnet build ui\OmenLcdLite.Settings.csproj -c Release -p:UseSharedCompilation=f
 
 管理者として動くときは、設定ファイルの `status-file`、`trace`、`out`、`helper-exe` をエラーにします。設定ファイルは一般権限で書き換えられるためです。
 
+### フォント
+
+`omen-lcd-lite.exe fonts` は `id`、`name`、`kind`（`auto` / `preset` / `custom`）を含むJSON配列を返します。追加フォントには `path` も付きます。`square` と `gofont` は内蔵です。`segoe`、`bahnschrift`、`consolas`、`impact`、`georgia`、`comic`、`yugothic`、`meiryo` はWindowsに入っているものだけが候補になります。
+
+`%APPDATA%\omen-lcd-lite\fonts` と本体の隣の `fonts` をこの順で探します。同じファイル名ならユーザー側を優先します。TTF、OTF、TTC は1ファイル32 MiBまでで、TTC は先頭の書体を使います。例えば `{"font":"custom:MyFont.ttf"}` を保存して `reload` するか、次のようにプレビューできます。
+
+```powershell
+.\omen-lcd-lite.exe render --demo --font custom:MyFont.ttf --out preview.jpg
+```
+
+選んだフォントを読めないときは `auto` に戻り、特定の文字だけ足りないときはその文字を標準のフォントで補います。
+
 ## HPヘルパーとの競合回避
 
 プロセスの有無ではなく、`helper-check` ごとにCPUを使ったかどうかで判定します。一時停止中のヘルパーは競合とみなしません。
@@ -100,7 +114,7 @@ Windows 11では、`suspend` 中に本ツールが強制終了されてもヘル
 
 ## テンプレートの追加
 
-[HANDOFF の11章](HANDOFF.md) を見てください。「イカつい計器」は `draw_gear.go` と `draw_gear2.go`、針と塗りつぶしの共通部品は `draw_gauge.go`、「車のメーター」は `draw_car.go`、「純正風」は `draw_omen.go`、その字体は `square.go`（線で描く自前の字体）です。HPのロゴ、画像、フォントは入れないでください。
+[HANDOFF の11章](HANDOFF.md) を見てください。以下はすべて `cmd/omen-lcd-lite/` 内のファイルです。「イカつい計器」は `draw_gear.go` と `draw_gear2.go`、針と塗りつぶしの共通部品は `draw_gauge.go`、「車のメーター」は `draw_car.go`、「純正風」は `draw_omen.go`、その字体は `square.go`（線で描く自前の字体）です。HPのロゴ、画像、フォントは入れないでください。
 
 ## 安全のための設計
 

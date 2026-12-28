@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json.Nodes;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -26,6 +27,7 @@ public sealed partial class MainWindow : Window
     private string background = "";
     private string previewed = "";
     private string previewedVariant = "";
+    private int previewRequest;
     private bool loading = true;
     private string? error;
 
@@ -33,7 +35,7 @@ public sealed partial class MainWindow : Window
     {
         InitializeComponent();
         var scale = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0;
-        AppWindow.Resize(new SizeInt32((int)(1140 * scale), (int)(800 * scale)));
+        AppWindow.Resize(new SizeInt32((int)(1180 * scale), (int)(800 * scale)));
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "app.ico"));
         AppWindow.TitleBar.PreferredTheme = Microsoft.UI.Windowing.TitleBarTheme.UseDefaultAppMode;
 
@@ -89,6 +91,7 @@ public sealed partial class MainWindow : Window
             templates = await engine.ListAsync<TemplateItem>("templates");
             selected = templates.Find(t => t.Id == (config["template"]?.ToString() ?? "dual"));
             ColorBox.ItemsSource = (await engine.ListAsync<NamedItem>("colors")).ConvertAll(c => new Choice(c.Name, "colors", c.Id));
+            ShowFonts(await engine.ListAsync<FontItem>("fonts"), config["font"]?.ToString() ?? "auto");
             CoreBox.ItemsSource = (await engine.ListAsync<NamedItem>("cores")).ConvertAll(c => new Choice(c.Name, "cpus", c.Id))
                 .Prepend(new("自動（音のコアを避ける）", "cpus", "auto")).Append(new("制限しない", "cpus", "all")).ToList();
             background = config["background"]?.ToString() ?? "";
@@ -108,6 +111,7 @@ public sealed partial class MainWindow : Window
                 CategoryBar.Items.Add(new SelectorBarItem { Text = name });
             CategoryBar.SelectedItem = CategoryBar.Items[0]; // fills the list
             loading = false;
+            FontBox.IsEnabled = true;
             ShowDetails();
             ShowState();
             stateTimer.Start();
@@ -206,7 +210,7 @@ public sealed partial class MainWindow : Window
             config["background"] = background;
             config["variant"] = 1;
             config["fps"] = 0; // unless the chosen rate says otherwise
-            foreach (var box in new[] { ColorBox, VariantBox, BackdropBox, LightBox, RateBox, FadeBox, StepBox, CoreBox, IdleBox, HelperBox })
+            foreach (var box in new[] { ColorBox, FontBox, VariantBox, BackdropBox, LightBox, RateBox, FadeBox, StepBox, CoreBox, IdleBox, HelperBox })
             {
                 if (box.SelectedItem is Choice c) config[c.Key] = c.Value.DeepClone();
             }
@@ -228,22 +232,120 @@ public sealed partial class MainWindow : Window
 
     private async Task LoadPreviewsAsync()
     {
-        var wanted = Value(ColorBox) + "|" + Value(BackdropBox) + "|" + background;
+        var request = ++previewRequest;
+        var font = Value(FontBox);
+        var wanted = Value(ColorBox) + "|" + Value(BackdropBox) + "|" + font + "|" + background;
         var variant = VariantBox.SelectedIndex + 1;
-        var chosen = variant > 0 && selected != null ? selected.Id + variant : "";
+        var current = selected;
+        var chosen = variant > 0 && current != null ? current.Id + variant : "";
         if (wanted == previewed && (chosen == "" || chosen == previewedVariant)) return;
-        var previews = await engine.PreviewsAsync(background, Value(ColorBox), Value(BackdropBox), selected?.Id ?? "dual", Math.Max(variant, 1).ToString());
+        var previews = await engine.PreviewsAsync(background, Value(ColorBox), Value(BackdropBox), current?.Id ?? "dual", Math.Max(variant, 1).ToString(), font);
+        if (request != previewRequest) return;
+        // 連続で変更した場合、古い処理が新しいプレビューを上書きしないよう一括で反映する。
+        var updates = new List<(TemplateItem Item, BitmapImage Image)>();
         foreach (var item in templates)
         {
-            if (wanted == previewed && item != selected) continue;
+            if (wanted == previewed && item != current) continue;
             if (!previews.TryGetValue(item.Id, out var data)) continue;
             var image = new BitmapImage { DecodePixelWidth = 312 };
             using var stream = new MemoryStream(data);
             await image.SetSourceAsync(stream.AsRandomAccessStream());
-            item.Preview = image;
+            if (request != previewRequest) return;
+            updates.Add((item, image));
         }
+        foreach (var (item, image) in updates) item.Preview = image;
         previewed = wanted;
         previewedVariant = chosen;
+    }
+
+    private void ShowFonts(List<FontItem> fonts, string id)
+    {
+        // 同じファミリー名の太字や別バージョンはファイル名で区別する。
+        var duplicates = fonts.GroupBy(f => f.Name).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet();
+        var choices = fonts.ConvertAll(f => new Choice(
+            duplicates.Contains(f.Name) ? $"{f.Name}  {Path.GetFileName(f.Path)}" : f.Name, "font", f.Id));
+        var index = fonts.FindIndex(f => string.Equals(f.Id, id, StringComparison.OrdinalIgnoreCase));
+        if (index < 0 && !id.StartsWith("custom:", StringComparison.Ordinal) && Path.HasExtension(id))
+        {
+            // 設定ファイルに直接書かれたフォントのパスも保持する。
+            index = choices.Count;
+            choices.Add(new Choice($"{id}（設定ファイルの値）", "font", id));
+        }
+        var before = loading;
+        loading = true;
+        FontBox.ItemsSource = choices;
+        FontBox.SelectedIndex = Math.Max(0, index);
+        loading = before;
+    }
+
+    private async void FontChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (loading || FontBox.SelectedItem == null) return;
+        saveTimer.Stop();
+        await SaveAsync();
+    }
+
+    private async void PickFont(object sender, RoutedEventArgs e)
+    {
+        FontBox.IsEnabled = false;
+        try
+        {
+            var picker = new FileOpenPicker();
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
+            foreach (var type in new[] { ".ttf", ".otf", ".ttc" }) picker.FileTypeFilter.Add(type);
+            if (await picker.PickSingleFileAsync() is not { } file) return;
+            var (fonts, id) = await engine.AddFontAsync(file.Path);
+            ShowFonts(fonts, id);
+            await ApplyFontListAsync();
+        }
+        catch (Exception problem)
+        {
+            Fail("フォントを追加できません。" + problem.Message);
+        }
+        finally
+        {
+            FontBox.IsEnabled = true;
+        }
+    }
+
+    private void OpenFontsFolder(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Directory.CreateDirectory(Engine.CustomFontsDir);
+            Process.Start(new ProcessStartInfo(Engine.CustomFontsDir) { UseShellExecute = true })?.Dispose();
+        }
+        catch (Exception problem)
+        {
+            Fail("フォルダを開けません。" + problem.Message);
+        }
+    }
+
+    private async void ReloadFonts(object sender, RoutedEventArgs e)
+    {
+        FontBox.IsEnabled = false;
+        try
+        {
+            ShowFonts(await engine.ListAsync<FontItem>("fonts"), Value(FontBox));
+            await ApplyFontListAsync();
+        }
+        catch (Exception problem)
+        {
+            Fail("フォントを再読み込みできません。" + problem.Message);
+        }
+        finally
+        {
+            FontBox.IsEnabled = true;
+        }
+    }
+
+    private async Task ApplyFontListAsync()
+    {
+        // 同名のファイルを入れ替えた場合も本体と全プレビューを更新する。
+        previewRequest++;
+        previewed = "";
+        saveTimer.Stop();
+        await SaveAsync();
     }
 
     private async void PickBackground(object sender, RoutedEventArgs e)

@@ -26,7 +26,7 @@ const (
 type options struct {
 	config, onHelper, helpers, device, gpu, cpus, audioPrograms, audio, status, trace, out string
 	cpuTempURL, cpuTempKey                                                                 string
-	backdrop, template, colors, background, packetGap                                      string
+	backdrop, template, colors, font, background, packetGap                                string
 	interval, refresh, helperCheck, helperQuiet, maxTime, sensorInterval, idleOff, fade    time.Duration
 	quality, loadStep, audioLimit, fps, brightness, variant                                int
 	afterburner, everyFrame, demo                                                          bool
@@ -68,6 +68,7 @@ func parseOptions(mode string, args []string) (o options, err error) {
 	fs.IntVar(&o.brightness, "brightness", 80, "screen brightness in percent (10-100)")
 	fs.StringVar(&o.template, "template", "dual", "display template, see the templates command")
 	fs.StringVar(&o.colors, "colors", schemes[0].ID, "accent colors, see the colors command")
+	fs.StringVar(&o.font, "font", "auto", "全テンプレートのフォント（fonts のIDまたはファイルパス）")
 	fs.IntVar(&o.variant, "variant", 1, "color variant of templates that have their own colors")
 	fs.StringVar(&o.backdrop, "backdrop", backdropColor, "dark areas: color hides the gray glow of the LCD, black leaves them")
 	fs.StringVar(&o.background, "background", "", "PNG or JPEG for the image template")

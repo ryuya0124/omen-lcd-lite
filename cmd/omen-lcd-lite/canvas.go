@@ -9,15 +9,10 @@ import (
 	_ "image/png"
 	"math"
 	"os"
-	"path/filepath"
 	"strings"
 
 	xdraw "golang.org/x/image/draw"
 	"golang.org/x/image/font"
-	"golang.org/x/image/font/gofont/gobold"
-	"golang.org/x/image/font/gofont/goregular"
-	"golang.org/x/image/font/opentype"
-	"golang.org/x/sys/windows"
 )
 
 const lcdSize = 480
@@ -72,11 +67,6 @@ const (
 	square // drawn by this program, see square.go
 )
 
-// fontFiles are the Windows fonts for each weight. They are read from the PC,
-// not distributed. The built-in Go fonts replace missing ones.
-var fontFiles = [...]string{light: "segoeuil.ttf", regular: "segoeui.ttf", bold: "seguisb.ttf",
-	tech: "bahnschrift.ttf", mono: "consolab.ttf", comic: "comicbd.ttf"}
-
 type faceKey struct {
 	weight weight
 	size   int
@@ -97,6 +87,7 @@ type ringPixel struct {
 type canvas struct {
 	img, background *image.RGBA
 	cpu, gpu        rgba
+	selection       *fontSelection
 	faces           map[faceKey]font.Face
 	rings           map[ringKey][]ringPixel
 	unit            rgba // of the small signs behind numbers
@@ -110,32 +101,6 @@ func newCanvas(s *scheme) (*canvas, error) {
 	c.img, c.background = image.NewRGBA(bounds), image.NewRGBA(bounds)
 	draw.Draw(c.background, bounds, image.Black, image.Point{}, draw.Src)
 	return c, nil
-}
-
-// fonts are parsed once for all canvases.
-var fonts [len(fontFiles)]*opentype.Font
-
-func loadFont(w weight) *opentype.Font {
-	if fonts[w] != nil {
-		return fonts[w]
-	}
-	if dir, err := windows.GetWindowsDirectory(); err == nil {
-		if b, err := os.ReadFile(filepath.Join(dir, "Fonts", fontFiles[w])); err == nil {
-			fonts[w], _ = opentype.Parse(b)
-		}
-	}
-	if fonts[w] == nil {
-		data := goregular.TTF
-		if w != light && w != regular {
-			data = gobold.TTF
-		}
-		f, err := opentype.Parse(data)
-		if err != nil {
-			panic(err) // the fonts are built in
-		}
-		fonts[w] = f
-	}
-	return fonts[w]
 }
 
 // gradientBackground is shown by the image template without a picture.
@@ -200,13 +165,11 @@ func (c *canvas) face(w weight, size int) font.Face {
 	if f := c.faces[k]; f != nil {
 		return f
 	}
-	if w == square {
-		c.faces[k] = squareFace{float64(size)}
-		return c.faces[k]
-	}
-	f, err := opentype.NewFace(loadFont(w), &opentype.FaceOptions{Size: float64(size), DPI: 72, Hinting: font.HintingNone})
-	if err != nil {
-		panic(err) // only for invalid options
+	var f font.Face
+	if c.selection == nil {
+		f = defaultFace(w, size)
+	} else {
+		f = c.selection.face(w, size)
 	}
 	c.faces[k] = f
 	return f
@@ -260,6 +223,34 @@ func (c *canvas) width(size int, w weight, s string) int {
 func (c *canvas) fit(size, room int, w weight, s string) int {
 	for size > smallText && c.width(size, w, s) > room {
 		size--
+	}
+	return size
+}
+
+// 横並びのラベルと値は、指定した書体で収まらないときだけ同じ比率で縮める。
+func (c *canvas) fitRow(room int, w weight, label string, labelSize int, value string, valueSize int) (int, int) {
+	if c.selection != nil {
+		width := c.measure(w, labelSize, label) + c.measure(w, valueSize, value)
+		if width > room && width > 0 {
+			return max(1, labelSize*room/width), max(1, valueSize*room/width)
+		}
+	}
+	return labelSize, valueSize
+}
+
+// 固定幅の数字は、細い「1」も含めてすべて同じ高さにする。
+func (c *canvas) digitSize(size, room int, w weight) int {
+	if c.selection == nil {
+		return size
+	}
+	face := c.face(w, size).(*compositeFace)
+	if face.digitWidth == 0 {
+		for r := '0'; r <= '9'; r++ {
+			face.digitWidth = max(face.digitWidth, face.letter(r).advance.Ceil())
+		}
+	}
+	if face.digitWidth > room {
+		return max(1, size*room/face.digitWidth)
 	}
 	return size
 }

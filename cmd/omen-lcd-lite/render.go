@@ -33,10 +33,16 @@ type renderer struct {
 }
 
 func newRenderer(o options) (*renderer, error) {
+	return newRendererWithFont(o, selectFont(o.font))
+}
+
+// 一括プレビューでは解析済みのフォントを全テンプレートで共有する。
+func newRendererWithFont(o options, selection *fontSelection) (*renderer, error) {
 	c, err := newCanvas(findScheme(o.colors))
 	if err != nil {
 		return nil, err
 	}
+	c.selection = selection
 	e, err := newEncoder(o.quality)
 	if err != nil {
 		return nil, err

@@ -89,6 +89,8 @@ func main() {
 		err = json.NewEncoder(out).Encode(templates)
 	case "colors":
 		err = json.NewEncoder(out).Encode(schemes)
+	case "fonts":
+		err = json.NewEncoder(out).Encode(listFonts())
 	case "cores":
 		err = json.NewEncoder(out).Encode(coreNames())
 	case "detect":
@@ -98,7 +100,7 @@ func main() {
 	case "run", "once":
 		os.Exit(runLocked(mode, args, o))
 	default:
-		fmt.Fprintln(out, "commands: run (default), once, check, detect, templates, colors, cores, render, reload, stop, version, setup, unsetup")
+		fmt.Fprintln(out, "commands: run (default), once, check, detect, templates, colors, fonts, cores, render, reload, stop, version, setup, unsetup")
 		os.Exit(exitUsage)
 	}
 	if err != nil {
@@ -257,12 +259,13 @@ func renderPreview(o options) error {
 	if i, err := os.Stat(o.out); err == nil && i.IsDir() {
 		list, folder = templates, true
 	}
+	selection := selectFont(o.font)
 	for _, t := range list {
 		o.template, o.variant = t.ID, 1
 		if t.ID == chosen {
 			o.variant = variant
 		}
-		p, err := newRenderer(o)
+		p, err := newRendererWithFont(o, selection)
 		if err != nil {
 			return err
 		}

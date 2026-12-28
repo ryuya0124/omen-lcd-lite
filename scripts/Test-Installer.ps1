@@ -83,7 +83,7 @@ Check 'no engine left' (Wait-Until { -not (Get-Process omen-lcd-lite -ErrorActio
 Get-Content "$data\status.txt", "$env:LOCALAPPDATA\omen-lcd-lite\status.txt" -ErrorAction SilentlyContinue
 Check 'licences included' (@(Get-ChildItem "$app\licenses").Count -eq 4 -and (Test-Path "$app\THIRD-PARTY-NOTICES.txt"))
 $null = New-Item -ItemType Directory $config -Force
-'{"template": "terminal", "variant": 3}' | Set-Content "$config\config.json"
+'{"template": "terminal", "variant": 3, "font": "square"}' | Set-Content "$config\config.json"
 # Large enough for the whole window, where the PC allows it.
 if (Get-Command Set-DisplayResolution -ErrorAction SilentlyContinue) { try { Set-DisplayResolution -Width 1600 -Height 1200 -Force } catch { "$_" } }
 $ui = Start-Process "$app\ui\OmenLcdLite.Settings.exe" -PassThru
@@ -94,6 +94,7 @@ function Find-Element([string]$id) {
     $auto::FromHandle($ui.MainWindowHandle).FindFirst('Descendants', [Windows.Automation.PropertyCondition]::new($auto::AutomationIdProperty, $id))
 }
 Check 'colors of the template offered' (Wait-Until { Find-Element 'VariantBox' })
+Check 'font selector offered' ([bool](Find-Element 'FontBox'))
 Check 'choice of cores offered' ([bool](Find-Element 'CoreBox'))
 Check 'general colors hidden' (-not (Find-Element 'ColorBox'))
 Start-Sleep 8 # previews
@@ -107,6 +108,7 @@ $list.Expand(); Start-Sleep 1
 $entry = $auto::RootElement.FindAll('Descendants', [Windows.Automation.PropertyCondition]::new($auto::NameProperty, 'ホワイト')) | Select-Object -First 1
 if ($entry) { $entry.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select() }
 Check 'chosen color saved' (Wait-Until { (Get-Content "$config\config.json" -Raw | ConvertFrom-Json).variant -eq 4 })
+Check 'font kept on color change' ((Get-Content "$config\config.json" -Raw | ConvertFrom-Json).font -eq 'square')
 
 '== update while everything is running'
 $null = New-Item -ItemType Directory $config -Force

@@ -271,6 +271,14 @@ func drawAnalogStats(c *canvas, v *view) {
 var segments = [10]uint8{0b1110111, 0b0010010, 0b1011101, 0b1011011, 0b0111010, 0b1101011, 0b1101111, 0b1010010, 0b1111111, 0b1111011}
 
 func (c *canvas) segment(x, y, w, h, thick float64, digit byte, col rgba) {
+	// フォント指定時は、線で描く数字にも同じ書体を適用する。
+	if c.selection != nil {
+		const digits = "0123456789"
+		index := digit - '0'
+		size := c.digitSize(int(h/0.72), int(w+thick), tech)
+		c.liveText(int(x+w/2), int(y+h/2+float64(size)*0.36), size, tech, col, digits[index:index+1])
+		return
+	}
 	bar := func(on, x0, y0, x1, y1 float64) {
 		shade := mix(scale(col, 9, 100), col, on)
 		dx, dy := x1-x0, y1-y0

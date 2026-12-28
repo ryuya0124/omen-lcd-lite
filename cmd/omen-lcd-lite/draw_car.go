@@ -185,7 +185,9 @@ func drawCarDigital(c *canvas, v *view) {
 	}
 	c.rect(239, 200, 2, 146, hex(0x12343A))
 	c.leds(98, 364, 284, 26, 26, s[1].loadLevel, traffic)
-	c.parts(240, 442, 14, part{40, tech, green, "GPU"}, part{60, tech, white, orDash(s[1].load)})
+	load := orDash(s[1].load)
+	labelSize, valueSize := c.fitRow(2*chord(442)-14, tech, "GPU", 40, load, 60)
+	c.parts(240, 442, 14, part{labelSize, tech, green, "GPU"}, part{valueSize, tech, white, load})
 }
 
 func drawCarEV(c *canvas, v *view) {
