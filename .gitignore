@@ -1,6 +1,7 @@
 *.exe
 *.dll
 *.jpg
+!docs/gallery/*.jpg
 status.txt
 bin/
 obj/
