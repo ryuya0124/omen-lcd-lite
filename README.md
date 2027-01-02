@@ -1,5 +1,9 @@
 # <img src="docs/icon.png" width="40" alt=""> OMEN LCD Lite
 
+[![GitHub stars](https://img.shields.io/github/stars/ryuya0124/omen-lcd-lite?style=flat-square&color=e0a500)](https://github.com/ryuya0124/omen-lcd-lite/stargazers)
+[![GitHub release downloads](https://img.shields.io/github/downloads/ryuya0124/omen-lcd-lite/total?style=flat-square&color=007ec6)](https://github.com/ryuya0124/omen-lcd-lite/releases)
+[![GitHub release](https://img.shields.io/github/v/release/ryuya0124/omen-lcd-lite?style=flat-square&color=2da44e)](https://github.com/ryuya0124/omen-lcd-lite/releases/latest)
+
 HPのゲーミングPC「OMEN」の**水冷クーラーに付いた丸いLCD**に、CPUやGPUの温度・使用率、時計などを表示するWindows用アプリです。OMEN Gaming Hubの表示の代わりに使います。
 
 - **軽い**: 純正が常にCPUの約19%（1スレッド分を100%とした値）を使うのに対し、標準的な表示なら毎秒60回の更新でも約3%です。
